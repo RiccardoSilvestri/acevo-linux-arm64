@@ -13,16 +13,33 @@
 <body>
 <header id="hdr"></header>
 <main class="wrap">
-<h1>Leaderboards</h1>
-<div class="sub">Valid laps only — laps with track-limit violations never count.</div>
-<div class="sel-row" id="tracks"></div>
-<div class="stats" id="stats"></div>
-<div class="grid-2">
-  <section class="card"><div class="card-h">Records by car <span class="muted lc">tap a car for the full list</span></div><div id="cars"></div></section>
-  <div class="stack">
-    <section class="card"><div class="card-h">Overall top 10</div><div id="top"></div></section>
-    <section class="card"><div class="card-h">Record history</div><div id="hist"></div></section>
+<h1 id="lbtitle">Leaderboards</h1>
+<div class="sub" id="lbsub">Valid laps only — laps with track-limit violations never count.</div>
+
+<div class="lap-only">
+  <div class="sel-row" id="tracks"></div>
+  <div class="stats" id="stats"></div>
+  <div class="grid-2">
+    <section class="card"><div class="card-h">Records by car <span class="muted lc">tap a car for the full list</span></div><div id="cars"></div></section>
+    <div class="stack">
+      <section class="card"><div class="card-h">Overall top 10</div><div id="top"></div></section>
+      <section class="card"><div class="card-h">Record history</div><div id="hist"></div></section>
+    </div>
   </div>
+</div>
+
+<div class="fr-only">
+  <div class="stats" id="frstats"></div>
+  <section class="card"><div class="card-h">🏁 Top speed by car <span class="muted lc">live · set by players</span></div>
+    <div id="frcars"></div>
+    <div class="empty hide" id="frcarsEmpty">No speeds recorded yet — drivers are out exploring.</div>
+  </section>
+</div>
+
+<h2 class="sec-h fr-only">Drivers <span class="muted lc" id="drvsub"></span></h2>
+<div class="grid-2 fr-only">
+  <section class="card"><div class="card-h">🧭 Most kilometres <span class="muted lc">in Free Roam</span></div><div id="drvkm"></div></section>
+  <section class="card"><div class="card-h">🛡 Cleanest drivers <span class="muted lc" id="cleansub"></span></div><div id="drvclean"></div></section>
 </div>
 </main>
 <script src="/app.js"></script>

@@ -3,6 +3,7 @@ import calendar
 import hashlib
 import html
 import json
+import math
 import os
 import re
 import select
@@ -17,7 +18,6 @@ import urllib.request
 from collections import deque
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from socketserver import ThreadingMixIn
-
 
 
 def _env(name, default, cast=str):
@@ -117,7 +117,6 @@ LINE_RE = re.compile(
     r"\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\.\d+\]\s+\[(\w+)\]\s+\[(\w+)\]\s+(.*)"
 )
 RECORD_START_RE = re.compile(r"\[\d{4}-\d{2}-\d{2} ")
-# Records that carry nothing the dashboard reads.
 LOG_NOISE_RE = re.compile(
     r"\[[^\]]*\]\s+(?:"
     r"\[network\]\s+\[info\]\s+(?:Received Ping from|TCP socket (?:SEND|RECV) buffer set|"
@@ -137,6 +136,9 @@ JOIN_CAR_RE = re.compile(
 
 LEAVE_RE = re.compile(r"despawning (.{2,48}?) \(\d{17}\) on car")
 DISCONNECT_RE = re.compile(r"Disconnected carId (\S+)")
+LATE_RE = re.compile(r"\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\.\d+\].*Server Late, dt ([0-9.]+)")
+FR_JOIN_RE = re.compile(r"Car \[(\S+)\] #\d+ for driver (.{2,48}?) \[(\d{17})\]")
+FR_LEAVE_RE = re.compile(r"Destroying Car\(\d+\) By ConnectionID \((.{2,48}?)\s+(\d{17})\)")
 
 PENALTY_RUNTIME_RE = re.compile(
     r"Penalty Type PenaltyType_(\w+) has no trans?formation")
@@ -172,8 +174,7 @@ DUMP_NAME_RE = re.compile(r'"name":\s*"([^"]{2,40})"')
 DUMP_FOLDER_RE = re.compile(r'"folder_path":\s*"content')
 DUMP_EVENT_RE = re.compile(r'"event_name":\s*"(.+?)\s+(?:Time Attack|Race)"')
 
-# Records that say who is connected and since when the session runs.
-LOG_PINNED_RES = (JOIN_NAME_RE, JOIN_CAR_RE, LEAVE_RE, DISCONNECT_RE, SESSION_START_RE)
+LOG_PINNED_RES = (JOIN_NAME_RE, JOIN_CAR_RE, LEAVE_RE, DISCONNECT_RE, SESSION_START_RE, FR_JOIN_RE, FR_LEAVE_RE)
 LOG_PINNED_RECORDS = 2000
 
 PENALTY_TEXT = {
@@ -291,6 +292,46 @@ _UPPER_TOKENS = {"gt", "gt2", "gt3", "gt4", "gtb", "gts", "rs", "r", "m",
                  "amg", "evo", "s", "csl", "lm", "mc", "jcw"}
 
 
+_cars_live_cache = {"mtime": None, "map": {}}
+
+
+def cars_live():
+    path = os.path.join(LW_DIR, "cars_live.json")
+    try:
+        mt = os.stat(path).st_mtime
+        if mt != _cars_live_cache["mtime"]:
+            with open(path, encoding="utf-8") as f:
+                _cars_live_cache["map"] = json.load(f)
+            _cars_live_cache["mtime"] = mt
+    except (OSError, ValueError):
+        pass
+    return _cars_live_cache["map"]
+
+
+_car_steam = {"mtime": None, "map": {}}
+
+
+def live_profile(carid):
+    live = cars_live().get(carid[:8]) or {}
+    nick = live.get("nick")
+    full = " ".join(x for x in (live.get("first"), live.get("last")) if x).strip()
+    return {"cc": live.get("cc"), "nick": nick if nick and nick.lower() != full.lower() else None,
+            "color": live.get("color"), "paint": live.get("paint")}
+
+
+def car_by_steam():
+    path = os.path.join(LW_DIR, "cars_by_steam.json")
+    try:
+        mt = os.stat(path).st_mtime
+        if mt != _car_steam["mtime"]:
+            with open(path, encoding="utf-8") as f:
+                _car_steam["map"] = json.load(f)
+            _car_steam["mtime"] = mt
+    except (OSError, ValueError):
+        pass
+    return _car_steam["map"]
+
+
 def pretty_car(model):
     if not model:
         return None
@@ -299,7 +340,7 @@ def pretty_car(model):
         if key in compact:
             return display
     words = []
-    for tok in model.replace("ks_", "").split("_"):
+    for tok in re.sub(r"_mech_\d+$", "", model.replace("ks_", "")).split("_"):
         words.append(tok.upper() if tok in _UPPER_TOKENS or
                      re.match(r"^[a-z]*\d+[a-z]*$", tok) and len(tok) <= 4
                      else tok.capitalize())
@@ -343,7 +384,201 @@ def overall_best(tdata):
     return best
 
 
+def current_mode():
+    try:
+        return read_json(SEASON_FILE).get("game_type", "").replace("GameModeType_", "")
+    except Exception:
+        return ""
+
+
+FR_REC_FILE = "/dash-data/freeroam_records.json"
+_fr_top = {}
+_fr_top_lock = threading.Lock()
+
+
+def _fr_load():
+    try:
+        with open(FR_REC_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        return {"top_speed": d.get("top_speed"), "driven_m": float(d.get("driven_m", 0.0)),
+                "by_car": d.get("by_car", {})}
+    except (OSError, ValueError):
+        return {"top_speed": None, "driven_m": 0.0, "by_car": {}}
+
+
+_fr_rec = _fr_load()
+_fr_rec_dirty = [False]
+
+
+def _fr_fold(drivers):
+    by_cid = {d["cid"]: d for d in drivers if d.get("cid")}
+    with _fr_top_lock:
+        top = dict(_fr_top)
+    best = _fr_rec.get("top_speed")
+    by_car = _fr_rec.setdefault("by_car", {})
+    for cid, r in top.items():
+        d = by_cid.get(cid)
+        if not d:
+            continue
+        kmh = round(r["kmh"])
+        if best is None or kmh > best["kmh"]:
+            best = {"kmh": kmh, "name": d["name"], "car": d.get("car"), "cc": d.get("cc")}
+            _fr_rec["top_speed"] = best
+            _fr_rec_dirty[0] = True
+        car = d.get("car")
+        if car:
+            cur = by_car.get(car)
+            if cur is None or kmh > cur["kmh"]:
+                by_car[car] = {"kmh": kmh, "name": d["name"], "cc": d.get("cc")}
+                _fr_rec_dirty[0] = True
+
+
+def fr_records():
+    by_car = [{"car": c, "kmh": v["kmh"], "name": v["name"], "cc": v.get("cc")}
+              for c, v in _fr_rec.get("by_car", {}).items()]
+    by_car.sort(key=lambda x: -x["kmh"])
+    return {"top_speed": _fr_rec.get("top_speed"),
+            "total_km": round(_fr_rec.get("driven_m", 0.0) / 1000, 1),
+            "by_car": by_car}
+
+
+def fr_track_speed(cars):
+    now = time.time()
+    with _fr_top_lock:
+        for c in cars:
+            v = c.get("v") or 0
+            if 30 <= v < 500:
+                cur = _fr_top.get(c["i"])
+                if cur is None or v > cur["kmh"]:
+                    _fr_top[c["i"]] = {"kmh": v, "ts": now}
+
+
+DRIVER_STATS_FILE = _env("ACE_DRIVER_STATS", "/dash-data/driver_stats.json")
+DRIVER_COUNTERS = ("km", "spins", "locks", "rolls", "offs", "wheelspin", "impacts")
+CLEAN_MIN_KM = _env("CLEAN_MIN_KM", 20.0, float)
+CID_DRIVER = {}
+_dstats_lock = threading.Lock()
+_dstats_dirty = [False]
+
+
+def _dstats_load():
+    try:
+        with open(DRIVER_STATS_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        return {"drivers": d.get("drivers", {}), "seen": d.get("seen", {})}
+    except (OSError, ValueError):
+        return {"drivers": {}, "seen": {}}
+
+
+_dstats = _dstats_load()
+
+
+def incident_rate(r):
+    km = r.get("km", 0.0)
+    if km < 1:
+        return None
+    n = r.get("spins", 0) + r.get("offs", 0) + 2 * r.get("rolls", 0) + r.get("impacts", 0)
+    return round(n * 100 / km, 1)
+
+
+def clean_score(r):
+    rate = incident_rate(r)
+    return None if rate is None else round(100 * math.exp(-rate / 100))
+
+
+def driver_stats_update(cid, d):
+    if (_state.get("obj") or {}).get("mode") != "FREEROAM":
+        return
+    drv = d.get("drive")
+    who = CID_DRIVER.get(cid)
+    if not drv or not who or not who.get("name") or who["name"] == UNKNOWN_DRIVER:
+        return
+    cur = {k: drv.get(k, 0) for k in DRIVER_COUNTERS}
+    key = f"{cid}:{drv.get('since')}"
+    now = time.time()
+    with _dstats_lock:
+        seen = _dstats["seen"]
+        prev = seen.get(key)
+        rec = _dstats["drivers"].setdefault(who["name"].lower(), {
+            "name": who["name"], "first_seen": round(now), "sessions": 0, "top": 0, "cars": {},
+            **{k: 0 for k in DRIVER_COUNTERS}})
+        if prev is None:
+            rec["sessions"] += 1
+            prev = {k: 0 for k in DRIVER_COUNTERS}
+        delta = {k: max(0, cur[k] - prev.get(k, 0)) for k in DRIVER_COUNTERS}
+        for k in DRIVER_COUNTERS:
+            rec[k] = round(rec.get(k, 0) + delta[k], 3)
+        rec["top"] = max(rec.get("top", 0), drv.get("top", 0))
+        rec["name"] = who["name"]
+        rec["last_seen"] = round(now)
+        for k in ("cc", "nick"):
+            if who.get(k):
+                rec[k] = who[k]
+        car = who.get("car")
+        if car:
+            cr = rec["cars"].setdefault(car, {"km": 0.0})
+            cr["km"] = round(cr["km"] + delta["km"], 3)
+            cr["last"] = round(now)
+            if who.get("color") or who.get("paint"):
+                cr["color"], cr["paint"] = who.get("color"), who.get("paint")
+        seen[key] = dict(cur, ts=round(now))
+        if any(delta.values()) or prev is None:
+            _dstats_dirty[0] = True
+
+
+def driver_stats_save():
+    with _dstats_lock:
+        if not _dstats_dirty[0]:
+            return
+        _dstats_dirty[0] = False
+        cutoff = time.time() - 3 * 86400
+        _dstats["seen"] = {k: v for k, v in _dstats["seen"].items() if v.get("ts", 0) > cutoff}
+        blob = json.dumps(_dstats, ensure_ascii=False, separators=(",", ":"))
+    try:
+        tmp = DRIVER_STATS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(blob)
+        os.replace(tmp, DRIVER_STATS_FILE)
+    except OSError as ex:
+        print(f"driver stats save failed: {ex}", flush=True)
+
+
+def driver_public(rec):
+    cars = sorted(({"car": c, "km": round(v.get("km", 0), 1), "color": v.get("color"),
+                    "paint": v.get("paint")} for c, v in rec.get("cars", {}).items()),
+                  key=lambda x: -x["km"])
+    return {"name": rec["name"], "cc": rec.get("cc"), "nick": rec.get("nick"),
+            "km": round(rec.get("km", 0), 1), "top": rec.get("top", 0),
+            "sessions": rec.get("sessions", 0), "first_seen": rec.get("first_seen"),
+            "last_seen": rec.get("last_seen"),
+            **{k: int(rec.get(k, 0)) for k in DRIVER_COUNTERS if k != "km"},
+            "rate": incident_rate(rec), "score": clean_score(rec), "cars": cars}
+
+
+def server_rates():
+    with _dstats_lock:
+        recs = list(_dstats["drivers"].values())
+    km = sum(r.get("km", 0) for r in recs)
+    if km < 1:
+        return None
+    return {k: round(sum(r.get(k, 0) for r in recs) * 100 / km, 1) for k in DRIVER_COUNTERS if k != "km"}
+
+
+def api_drivers(qs):
+    limit = max(1, min(200, int(qs.get("limit", ["50"])[0] or 50)))
+    blocked = blocked_drivers()
+    with _dstats_lock:
+        rows = [driver_public(r) for k, r in _dstats["drivers"].items() if k not in blocked]
+    by_km = sorted(rows, key=lambda r: -r["km"])
+    ranked = [r for r in rows if r["km"] >= CLEAN_MIN_KM and r["score"] is not None]
+    clean = sorted(ranked, key=lambda r: (-r["score"], -r["km"]))
+    return {"by_km": by_km[:limit], "clean": clean[:limit], "clean_min_km": CLEAN_MIN_KM, "avg": server_rates(),
+            "total_km": round(sum(r["km"] for r in rows), 1), "drivers": len(rows)}
+
+
 def save_lap(driver, car, time_ms, track_key, splits=None):
+    if current_mode() == "FREEROAM":
+        return False
     driver = clean_name(driver)
     if driver.lower() in blocked_drivers():
         return False
@@ -416,14 +651,6 @@ def build_leaderboard(track_key=None):
 
 
 class LogTail:
-    """Follows the game log and keeps its latest meaningful records.
-
-    Server list pings and connection chatter are most of what an idle server
-    writes. They are dropped before the size budget applies, so that they
-    cannot push session and join lines out of what the dashboard parses. Those
-    lines are also kept when a busy session outgrows the budget: without them a
-    long-connected driver would become unknown and their laps would be lost.
-    """
 
     def __init__(self, path, max_bytes):
         self.path, self.max_bytes = path, max_bytes
@@ -433,8 +660,13 @@ class LogTail:
         self.inode, self.offset, self.partial, self.current = inode, 0, b"", ""
         self.records, self.size = deque(), 0
         self.pinned = deque(maxlen=LOG_PINNED_RECORDS)
+        self.late = deque(maxlen=1500)
 
     def _commit(self, record):
+        if record and "Server Late" in record:
+            lm = LATE_RE.search(record)
+            if lm:
+                self.late.append((lm.group(1), float(lm.group(2))))
         if not record or LOG_NOISE_RE.match(record):
             return
         self.records.append(record)
@@ -461,7 +693,6 @@ class LogTail:
         try:
             with open(self.path, "rb") as f:
                 st = os.fstat(f.fileno())
-                # A new file (the log is rotated on every game start) or a truncated one.
                 if st.st_ino != self.inode or st.st_size < self.offset:
                     self._reset(st.st_ino)
                     self.offset = max(0, st.st_size - LOG_BACKFILL_BYTES)
@@ -474,7 +705,6 @@ class LogTail:
                     self._feed(data)
         except OSError:
             return []
-        # Everything pinned is older than everything still in the budget.
         out = list(self.pinned) + list(self.records)
         if self.current and not LOG_NOISE_RE.match(self.current):
             out.append(self.current)
@@ -578,12 +808,34 @@ def parse_log():
             car = pretty_car(model)
             is_rejoin = sid in drivers
             drivers[sid] = {"name": name, "car": car, "since": ts,
-                            "status": STATUS_PIT, "cid": carid[:8]}
+                            "status": STATUS_PIT, "cid": carid[:8], **live_profile(carid)}
             carid_info[carid] = {"name": name, "car": car}
             carid_sid[carid] = sid
             if not is_rejoin:
                 events.append({"time": ts, "kind": "join",
                                "msg": f"{name} joined", "extra": car})
+            continue
+
+        fm = FR_JOIN_RE.search(msg)
+        if fm:
+            carid, raw_name, sid = fm.groups()
+            name = clean_name(raw_name)
+            is_rejoin = sid in drivers
+            live = cars_live().get(carid[:8]) or {}
+            car = pretty_car(live.get("model") or car_by_steam().get(sid))
+            drivers[sid] = {"name": name, "car": car, "since": ts,
+                            "status": STATUS_TRACK, "cid": carid[:8], **live_profile(carid)}
+            carid_info[carid] = {"name": name, "car": car}
+            carid_sid[carid] = sid
+            if not is_rejoin:
+                events.append({"time": ts, "kind": "join", "msg": f"{name} joined", "extra": car})
+            continue
+
+        flm = FR_LEAVE_RE.search(msg)
+        if flm:
+            gone = drivers.pop(flm.group(2), None)
+            if gone:
+                events.append({"time": ts, "kind": "leave", "msg": f"{gone['name']} left the server"})
             continue
 
         lm = LEAVE_RE.search(msg)
@@ -709,7 +961,6 @@ def parse_log():
 
     CAR_INFO_FULL.clear()
     CAR_INFO_FULL.update(carid_info)
-    # The marker can age out of the parsed records; the session it opened has not.
     if session_start:
         SESSION_START[0] = epoch_utc(session_start)
     live_out = None
@@ -770,6 +1021,8 @@ def compute_status():
         driver_list = []
     DRIVER_STATUS.clear()
     DRIVER_STATUS.update({d["cid"]: d.get("status") for d in driver_list if d.get("cid")})
+    CID_DRIVER.clear()
+    CID_DRIVER.update({d["cid"]: d for d in driver_list if d.get("cid")})
     CONNECTED_CIDS.clear()
     if live_count != 0:
         CONNECTED_CIDS.update(d["cid"] for d in driver_list if d.get("cid"))
@@ -788,6 +1041,8 @@ def compute_status():
         "track_length": season.get("event", {}).get("track_length"),
         "mode": season.get("game_type", "").replace("GameModeType_", ""),
         "session_duration_min": duration_s // 60 or None,
+        "freeroam": (freeroam_info(gc, current_track_key(), driver_list)
+                     if season.get("game_type") == "GameModeType_FREEROAM" else None),
         "weather": season.get("weather_type", "").replace(
             "GameModeSelectionWeatherType_", ""),
         "open_access": not bool(cfg.get("driver_password")),
@@ -970,7 +1225,8 @@ def compact_cars(frame):
                     "pr": c.get("pr"), "el": c.get("el"), "dl": c.get("dl"), "rt": c.get("rt"),
                     "loc": c.get("loc"), "v": c["v"], "h": c["h"],
                     "ok": c["ok"], "w": c.get("w"), "l": c["lap"], "c": c["cuts"], "p": c.get("pit"),
-                    "pl": c.get("pl"), "n": c.get("n"), "tl": c.get("tl"), "sl": c.get("sl", 0)})
+                    "pl": c.get("pl"), "n": c.get("n"), "tl": c.get("tl"), "sl": c.get("sl", 0),
+                    "hd": c.get("hd"), "at": c.get("at"), "wh": c.get("wh")})
     return out
 
 
@@ -981,6 +1237,7 @@ def incident_msg(m):
             "v": m.get("v"), "lap": m.get("lap"), "dmg": m.get("dmg"), "track": m.get("track"),
             "repair": m.get("repair"), "pen": m.get("pen"), "pen_ms": m.get("pen_ms"), "why": m.get("why"),
             "fuel": m.get("fuel"), "tyres": m.get("tyres"), "kind": m.get("kind"),
+            "slip": m.get("slip"), "deg": m.get("deg"), "dirt": m.get("dirt"),
             "text": sanitize(m["text"]) if m.get("text") else None}
 
 
@@ -994,6 +1251,11 @@ def lw_message(m):
                 c["sl"] = 0
         LIVE_CARS.clear()
         LIVE_CARS.update({c["i"]: c for c in cars})
+        with _state_lock:
+            st = _state.get("obj") or {}
+        if cars and st.get("mode") == "FREEROAM":
+            cov_add(f"{st.get('track') or ''} {st.get('layout') or ''}".strip(), cars)
+            fr_track_speed(cars)
         LW["pos_ts"] = m["ts"]
         WS.broadcast({"t": "p", "ts": m["ts"], "c": cars})
     elif t == "lap":
@@ -1003,9 +1265,10 @@ def lw_message(m):
     elif t == "diag":
         cid = m["car"][:8]
         CAR_DIAG[cid] = m["d"]
+        driver_stats_update(cid, m["d"])
         if cid in CONNECTED_CIDS:
             WS.broadcast({"t": "diag", "cid": cid, "d": m["d"]})
-    elif t in ("cut", "hit", "reset"):
+    elif t in ("cut", "hit", "reset", "spin", "lock", "roll", "off"):
         msg = incident_msg(m)
         _incidents.append(msg)
         WS.broadcast(msg)
@@ -1224,6 +1487,198 @@ def trace_for(track):
         return None
 
 
+def server_load(window_s=300):
+    tail = _log_tails.get(LOG_FILE)
+    if tail is None:
+        return None
+    now = time.time()
+    dts = [dt for ts, dt in list(tail.late) if now - epoch_utc(ts) <= window_s]
+    worst = max(dts) if dts else 0.0
+    level = "ok" if len(dts) <= 5 else ("busy" if len(dts) <= 40 and worst < 0.3 else "high")
+    return {"late": len(dts), "window_s": window_s, "max_dt": round(worst, 3), "level": level}
+
+
+def freeroam_info(gc, track_key, drivers):
+    def short(v, prefix):
+        return str(v).replace(prefix, "") if v else None
+    tod = gc.get("freeroam_time_of_day") or {}
+    return {"traffic": short(gc.get("freeroam_traffic_quantity"), "FreeRoamTrafficQuantity_"),
+            "traffic_mode": short(gc.get("freeroam_traffic_mode"), "FreeRoamTrafficMode_"),
+            "experience": short(gc.get("freeroam_experience"), "FreeRoamExperience_"),
+            "collisions": bool(gc.get("freeroam_enable_traffic_collisions")),
+            "hour": tod.get("hour"),
+            "explored_km": cov_km(track_key),
+            "map_frozen": _cov_ctl["frozen"],
+            "records": (_fr_fold(drivers) or fr_records()),
+            "load": server_load()}
+
+
+COV_GRID = 5
+COV_MAX = 200000
+COV_SAVE_S = 60
+COV_CTL = "/dash-data/freeroam_cov.ctl"
+_cov = {}
+_cov_lock = threading.Lock()
+_cov_ctl = {"reset": None, "frozen": False, "checked": 0.0}
+
+
+def _cov_control():
+    now = time.time()
+    if now - _cov_ctl["checked"] < 1.0:
+        return
+    _cov_ctl["checked"] = now
+    try:
+        with open(COV_CTL, encoding="utf-8") as f:
+            ctl = json.load(f)
+    except (OSError, ValueError):
+        ctl = {}
+    _cov_ctl["frozen"] = bool(ctl.get("frozen"))
+    token = ctl.get("reset")
+    if token != _cov_ctl["reset"]:
+        first = _cov_ctl["reset"] is None
+        _cov_ctl["reset"] = token
+        if not first and token is not None:
+            with _cov_lock:
+                _cov_last.clear()
+                for tk, e in _cov.items():
+                    e["counts"].clear()
+                    e["dirty"] = True
+                    try:
+                        os.remove(_cov_path(tk))
+                    except OSError:
+                        pass
+            with _fr_top_lock:
+                _fr_top.clear()
+            _fr_rec["top_speed"] = None
+            _fr_rec["driven_m"] = 0.0
+            _fr_rec["by_car"] = {}
+            _fr_rec_dirty[0] = True
+            print(f"coverage + records reset (token {token})", flush=True)
+
+
+def _cov_path(tk):
+    safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", tk or "").strip("_")
+    return f"/dash-data/freeroam_cov_{safe}.json" if safe else None
+
+
+COV_COUNT_MAX = 60
+
+
+def _cov_entry(tk):
+    e = _cov.get(tk)
+    if e is None:
+        counts = {}
+        path = _cov_path(tk)
+        try:
+            with open(path, encoding="utf-8") as f:
+                doc = json.load(f)
+            flat = doc.get("cov", [])
+            if doc.get("v") == 2:
+                for i in range(0, len(flat) - 2, 3):
+                    counts[(flat[i], flat[i + 1])] = flat[i + 2]
+            else:
+                for i in range(0, len(flat) - 1, 2):
+                    counts[(flat[i], flat[i + 1])] = 1
+        except Exception:
+            pass
+        e = _cov[tk] = {"counts": counts, "dirty": False}
+    return e
+
+
+_cov_last = {}
+
+
+def cov_add(tk, cars):
+    _cov_control()
+    if _cov_ctl["frozen"]:
+        return
+    with _cov_lock:
+        e = _cov_entry(tk)
+        counts = e["counts"]
+        full = len(counts) >= COV_MAX
+        if len(_cov_last) > 500:
+            _cov_last.clear()
+        for c in cars:
+            x, z = c["x"], c["z"]
+            if not (abs(x) < 1e5 and abs(z) < 1e5):
+                continue
+            prev = _cov_last.get((tk, c["i"]))
+            _cov_last[(tk, c["i"])] = (x, z)
+            if (c.get("v") or 0) < 8:
+                continue
+            pts = [(x, z)]
+            if prev:
+                d = math.hypot(x - prev[0], z - prev[1])
+                if 0 < d <= 80:
+                    _fr_rec["driven_m"] = _fr_rec.get("driven_m", 0.0) + d
+                    _fr_rec_dirty[0] = True
+                if COV_GRID / 2 < d <= 80:
+                    n = int(d / (COV_GRID / 2)) + 1
+                    pts = [(prev[0] + (x - prev[0]) * k / n, prev[1] + (z - prev[1]) * k / n)
+                           for k in range(1, n + 1)]
+            hit = set()
+            for px, pz in pts:
+                hit.add((round(px / COV_GRID), round(pz / COV_GRID)))
+            for cell in hit:
+                if cell in counts:
+                    if counts[cell] < COV_COUNT_MAX:
+                        counts[cell] += 1
+                        e["dirty"] = True
+                elif not full:
+                    counts[cell] = 1
+                    e["dirty"] = True
+
+
+def cov_km(tk):
+    with _cov_lock:
+        return round(len(_cov_entry(tk)["counts"]) * COV_GRID / 1000, 1)
+
+
+def cov_doc(tk):
+    with _cov_lock:
+        counts = _cov_entry(tk)["counts"]
+        if not counts:
+            return None
+        flat = []
+        for (cx, cz), n in counts.items():
+            flat += (cx, cz, n)
+        return {"track": tk, "pts": [], "g": COV_GRID, "v": 2,
+                "cmax": max(counts.values()), "cov": flat}
+
+
+def cov_saver_loop():
+    while True:
+        time.sleep(COV_SAVE_S)
+        with _cov_lock:
+            todo = []
+            for tk, e in _cov.items():
+                if e["dirty"]:
+                    flat = []
+                    for (cx, cz), n in e["counts"].items():
+                        flat += (cx, cz, n)
+                    todo.append((tk, flat))
+                    e["dirty"] = False
+        for tk, flat in todo:
+            path = _cov_path(tk)
+            try:
+                tmp = path + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump({"track": tk, "g": COV_GRID, "v": 2, "cov": flat}, f, separators=(",", ":"))
+                os.replace(tmp, path)
+            except Exception as ex:
+                print(f"coverage save failed: {ex}", flush=True)
+        driver_stats_save()
+        if _fr_rec_dirty[0]:
+            _fr_rec_dirty[0] = False
+            try:
+                tmp = FR_REC_FILE + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(_fr_rec, f)
+                os.replace(tmp, FR_REC_FILE)
+            except Exception as ex:
+                print(f"records save failed: {ex}", flush=True)
+
+
 def api_laps(qs):
     limit = max(1, min(500, int(qs.get("limit", ["60"])[0] or 60)))
     drv = (qs.get("driver", [""])[0] or "").lower()
@@ -1252,7 +1707,10 @@ def api_driver(name):
                     records.append({"track": tk, "car": car, "time_ms": e["time_ms"],
                                     "date": e.get("date"), "pos": pos, "of": len(ents),
                                     "splits": e.get("splits")})
-    if not mine and not records:
+    with _dstats_lock:
+        career = _dstats["drivers"].get(name_l)
+        career = driver_public(career) if career else None
+    if not mine and not records and not career:
         return None
     valid = [r for r in mine if r["valid"]]
     best = min((r["ms"] for r in valid), default=None)
@@ -1269,7 +1727,12 @@ def api_driver(name):
         "consistency_ms": consistency,
         "records": sorted(records, key=lambda r: (r["track"], r["pos"], r["time_ms"])),
         "recent": list(reversed(mine))[:40],
-        "cars": sorted({r["car"] for r in mine}),
+        "cars": sorted({r["car"] for r in mine} | {c["car"] for c in (career or {}).get("cars", [])}),
+        "career": career,
+        "server_avg": server_rates(),
+        "mode": (_state.get("obj") or {}).get("mode"),
+        "online": next(({"cid": d["cid"], "car": d.get("car")} for d in CID_DRIVER.values()
+                        if d.get("name", "").lower() == name_l), None),
     }
 
 
@@ -1454,13 +1917,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(api_laps(qs))
             except ValueError:
                 return self._json({"error": "invalid parameters"}, 400)
+        if path == "/api/drivers":
+            try:
+                return self._json(api_drivers(qs))
+            except ValueError:
+                return self._json({"error": "invalid parameters"}, 400)
         if path == "/api/driver":
             name = clean_name(qs.get("name", [""])[0])
             d = api_driver(name) if name else None
             return self._json(d, 200) if d else self._json({"error": "driver not found"}, 404)
         if path == "/api/map":
             tk = sanitize(qs.get("track", [current_track_key()])[0])[:60]
-            tr = trace_for(tk)
+            with _state_lock:
+                fr_mode = (_state.get("obj") or {}).get("mode") == "FREEROAM"
+            tr = cov_doc(tk) if fr_mode else (trace_for(tk) or cov_doc(tk))
             return self._json(tr or {"track": tk, "pts": []})
         if path == "/api/race":
             return self._json(race_public() or {})
@@ -1522,5 +1992,6 @@ if __name__ == "__main__":
     _load_history()
     threading.Thread(target=updater_loop, daemon=True).start()
     threading.Thread(target=lw_loop, daemon=True).start()
+    threading.Thread(target=cov_saver_loop, daemon=True).start()
     print(f"Dashboard listening on {BIND_HOST}:{PORT} (refresh {REFRESH_S}s)", flush=True)
     ThreadingHTTPServer((BIND_HOST, PORT), Handler).serve_forever()

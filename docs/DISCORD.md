@@ -10,6 +10,7 @@ container through the Docker socket. Configure it in `config/bot.env` (see [CONF
 | Always | A pinned **live board**, edited in place: status, track, session and time left (or lap X/N), fastest lap of the session, race order with gaps, drivers, track record and top 5 |
 | New track record | Gold embed, pinned (the previous record pin is removed) |
 | New car record | Green embed |
+| New server top speed (Free Roam) | Gold embed with the speed, the driver and the car; the Free Roam board shows the server records and the kilometres of road explored instead of lap times |
 | Invalidated lap | Short red notice with the reason |
 | Penalties and race control | The penalty and its reason, race-control messages from the game |
 | Session start, new looped session | "Qualifying starts at…", "New Hotlap session at…" |

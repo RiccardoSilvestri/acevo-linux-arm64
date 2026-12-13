@@ -73,6 +73,20 @@
 
     setTrace(doc) {
       this.trace = doc && doc.pts && doc.pts.length > 30 ? doc.pts : null;
+      this.covBS = 200;
+      this.covBuckets = null;
+      this.covMax = (doc && doc.cmax) || 1;
+      if (!this.trace && doc && doc.v === 2 && doc.cov && doc.cov.length) {
+        const g = doc.g || 5, bs = this.covBS, m = new Map();
+        for (let i = 0; i + 2 < doc.cov.length; i += 3) {
+          const x = doc.cov[i] * g, z = doc.cov[i + 1] * g, n = doc.cov[i + 2];
+          const key = Math.floor(x / bs) + "," + Math.floor(z / bs);
+          let arr = m.get(key);
+          if (!arr) m.set(key, (arr = []));
+          arr.push([x, z, n]);
+        }
+        this.covBuckets = m;
+      }
     }
 
     select(cid) {
@@ -176,6 +190,26 @@
         return [ox + (ux * cos - uy * sin) * k, oy - (ux * sin + uy * cos) * k];
       };
       g.lineCap = "round"; g.lineJoin = "round";
+      if (!this.trace && this.covBuckets) {
+        const bs = this.covBS, lim = this.span * 1.2;
+        const r = Math.ceil(lim / bs);
+        const bx = Math.floor(c.x / bs), bz = Math.floor(c.z / bs);
+        const dot = Math.max(2, 3 * k);
+        const norm = Math.log(Math.max(2, this.covMax));
+        for (let ix = bx - r; ix <= bx + r; ix++) {
+          for (let iz = bz - r; iz <= bz + r; iz++) {
+            const arr = this.covBuckets.get(ix + "," + iz);
+            if (!arr) continue;
+            for (const p of arr) {
+              if (Math.abs(p[0] - c.x) > lim || Math.abs(p[1] - c.z) > lim) continue;
+              const [x, y] = tx(p[0], p[1]);
+              const t = Math.min(1, Math.log(1 + p[2]) / norm);
+              g.fillStyle = `rgba(${Math.round(70 + 150 * t)},${Math.round(90 + 110 * t)},${Math.round(150 + 40 * t)},${(0.3 + 0.5 * t).toFixed(2)})`;
+              g.fillRect(x - dot / 2, y - dot / 2, dot, dot);
+            }
+          }
+        }
+      }
       if (this.trace) {
         const path = new Path2D();
         let started = false;

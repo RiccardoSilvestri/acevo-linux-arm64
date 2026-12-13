@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  const { esc, fmtRun, fmtDelta, colorOf, ago, speed, speedUnit, fmtSpeed, SITE } = ACE;
+  const { esc, fmtRun, fmtDelta, colorOf, ago, speed, speedUnit, fmtSpeed, SITE, flag, countryName, carIcon, EVENTS, cleanLabel, enc } = ACE;
 
   const LOC = { Track: "On track", Pitlane: "Pit lane", Pitentry: "Pit entry", Pitexit: "Pit exit", Unassigned: "—" };
   const PIT = { None: "—", Steady: "In box", Entering: "Entering pits", Inside: "In pit lane", Pitting: "Pit stop", OutOfTolerance: "Leaving box" };
@@ -156,11 +156,64 @@
     return `<div class="params">${rows.join("")}</div>${planHtml}${assist}`;
   }
 
+  function driverTile(m, cid) {
+    if (!m || !m.name) return empty("Driver not identified yet");
+    const mins = m.since ? Math.max(0, Math.round((Date.now() / 1000 - m.since) / 60)) : null;
+    return `<div class="drv-card">
+        <div class="drv-car">${carIcon(m.livery, m.paint || m.car, 64)}</div>
+        <div class="drv-main">
+          <div class="drv-name">${flag(m.cc)}<a href="/driver/${enc(m.name)}">${esc(m.name)}</a></div>
+          ${m.nick ? `<div class="nick">@${esc(m.nick)}</div>` : ""}
+          <div class="params">
+            ${m.cc ? param("Country", esc(countryName(m.cc))) : ""}
+            ${param("Car", esc(m.car || "–"))}
+            ${param("Paint", m.paint ? esc(m.paint) : m.livery ? '<span class="muted">custom colour</span>' : "–")}
+            ${mins != null ? param("On the server", mins < 60 ? mins + " min" : Math.floor(mins / 60) + " h " + (mins % 60) + " min") : ""}
+          </div>
+          <a class="muted small" href="/driver/${enc(m.name)}">Career profile →</a>
+        </div></div>`;
+  }
+
+  function sessionScore(dv, contacts) {
+    if (!dv || dv.km < 2) return null;
+    const n = dv.spins + dv.offs + 2 * dv.rolls + (contacts || 0);
+    return Math.round(100 * Math.exp(-(n * 100 / dv.km) / 100));
+  }
+  function drivingTile(d) {
+    const dv = d.drive;
+    if (!dv) return empty("No driving data yet");
+    const contacts = dv.impacts || 0;
+    const ev = (k, n) => `<div class="evc" title="${esc(EVENTS[k].hint)}"><i style="background:${EVENTS[k].color}"></i><span>${EVENTS[k].plural}</span><b class="num ${n ? "" : "muted"}">${n}</b></div>`;
+    const sc = sessionScore(dv, contacts), cl = cleanLabel(sc);
+    return `<div class="params">
+        ${param("Distance", `<span class="num">${dv.km.toFixed(1)} km</span>`)}
+        ${param("Top speed", dv.top ? `<span class="num">${fmtSpeed(dv.top)}</span>` : "–")}
+        ${param("Since last incident", `<span class="num">${dv.clean_km.toFixed(1)} km</span>`)}
+        ${param("Clean driving", sc == null ? '<span class="muted">after 2 km</span>' : `<span class="score ${cl.c}" title="Incidents per distance this session: spins, off-road, impacts; rollovers count double">${sc} · ${cl.t}</span>`)}
+      </div>
+      <div class="evgrid">${ev("spin", dv.spins)}${ev("off", dv.offs)}${ev("lock", dv.locks)}${ev("roll", dv.rolls)}${ev("hit", contacts)}
+        <div class="evc" title="A driven wheel turning much faster than the car under full throttle"><i style="background:#9b7bff"></i><span>Wheelspin</span><b class="num ${dv.wheelspin ? "" : "muted"}">${dv.wheelspin}</b></div></div>`;
+  }
+
+  const SETTING_NAME = Object.fromEntries(ELEC.map(([k, l]) => [k, l]));
+  const SETTING_FMT = Object.fromEntries(ELEC.filter((e) => e[2]).map(([k, , f]) => [k, f]));
+  function changesTile(d) {
+    const ch = (d.changes || []).slice().reverse();
+    if (!ch.length) return empty("No settings changed on the move this session");
+    const f = (k, v) => (SETTING_FMT[k] ? SETTING_FMT[k](v) : v);
+    return `<div class="chg">${ch.map((c) => {
+      const up = typeof c.to === "number" && typeof c.from === "number" ? (c.to > c.from ? "up" : "down") : "";
+      return `<div class="chg-r"><span class="chg-k">${esc(SETTING_NAME[c.k] || c.k)}</span>
+        <span class="num chg-v ${up}">${esc(f(c.k, c.from))} → <b>${esc(f(c.k, c.to))}</b></span>
+        <span class="muted small">${c.v >= 5 ? esc(fmtSpeed(c.v)) + " · " : ""}${esc(ago(c.ts))}</span></div>`;
+    }).join("")}</div>`;
+  }
+
   const gearName = (g) => (g == null ? "–" : g === 0 ? "R" : g === 1 ? "N" : String(g - 1));
   const rpmTop = new Map();
 
   class DiagPanel {
-    constructor(el) { this.el = el; this.cid = null; this.sig = ""; }
+    constructor(el) { this.el = el; this.cid = null; this.sig = ""; this.fr = false; }
     render(cid, meta, diag, car) {
       this.cid = cid;
       if (!cid) {
@@ -168,7 +221,9 @@
         this.sig = ""; return;
       }
       const d = diag || {};
-      const sig = cid + JSON.stringify(d);
+      const m = meta || {};
+      const fr = this.fr;
+      const sig = cid + (fr ? "fr" : "lap") + JSON.stringify(d) + [m.name, m.livery, m.paint, m.nick, m.cc].join("|");
       if (sig !== this.sig) {
         this.sig = sig;
         this.el.innerHTML = `
@@ -186,20 +241,30 @@
               <div class="ped"><span>Brake</span><i><em id="dg-brk" class="brk"></em></i></div>
               <div class="ped"><span>Steering</span><i class="steer"><em id="dg-steer"></em></i></div>
             </div>
+            ${fr ? `<div class="wheels" title="Speed of each wheel compared with the car: blue = locked, purple = spinning">
+              ${["FL", "FR", "RL", "RR"].map((w, i) => `<div class="wh"><i><em id="dg-wh${i}"></em></i><span>${w}</span></div>`).join("")}
+              <div class="att"><div><span>Pitch</span><b id="dg-pitch" class="num">–</b></div><div><span>Roll</span><b id="dg-roll" class="num">–</b></div></div>
+            </div>
             <div class="params">
+              ${param("Heading", '<span id="dg-hd" class="num">–</span>')}
+              ${param("Altitude", '<span id="dg-alt" class="num">–</span>')}
+            </div>` : `<div class="params">
               ${param("Current lap", '<span id="dg-lap" class="num">–</span>')}
               ${param("Delta to reference", '<span id="dg-delta" class="num delta">–</span>')}
               ${param("Lap", '<span id="dg-lapno">–</span>')}
               ${param("Altitude", '<span id="dg-alt" class="num">–</span>')}
             </div>
             <div class="prog"><i id="dg-prog"></i><span id="dg-progt">Lap progress</span></div>
-            <div id="dg-valid" class="valid-line"></div>
+            <div id="dg-valid" class="valid-line"></div>`}
           </section>
+          ${fr ? `<section class="tile"><h3>Driver</h3>${driverTile(m, cid)}</section>
+          <section class="tile"><h3>Driving this session</h3>${drivingTile(d)}</section>` : ""}
           <section class="tile"><h3>Electronics</h3>${electronics(d.elec)}</section>
           <section class="tile tyres-tile"><h3>Tyres &amp; bodywork ${levelBadge(d)}</h3>${tyresBlock(d)}</section>
           <section class="tile"><h3>Damage ${levelBadge(d)}</h3>${bodyPanel(d)}</section>
           <section class="tile"><h3>Suspension</h3>${dampers(d.elec)}</section>
           <section class="tile"><h3>Pit &amp; session</h3>${pitSession(d)}</section>
+          ${fr ? `<section class="tile"><h3>Settings changed on the move</h3>${changesTile(d)}</section>` : ""}
         </div>`;
       }
       this.live(car);
@@ -219,12 +284,28 @@
       q("dg-brk").style.width = (t ? (t[3] / 255) * 100 : 0) + "%";
       const st = q("dg-steer"), s = t ? Math.max(-1, Math.min(1, t[4] / 127)) : 0;
       st.style.left = (s < 0 ? 50 + s * 50 : 50) + "%"; st.style.width = Math.abs(s) * 50 + "%";
+      const wh = c && c.wh, cv = c ? c.v : 0;
+      for (let i = 0; i < 4; i++) {
+        const el = q("dg-wh" + i); if (!el) break;
+        const w = wh ? wh[i] : 0;
+        const r = cv > 5 ? w / cv : (Math.abs(w) > 8 ? 2 : 1);
+        el.style.height = Math.max(4, Math.min(100, (Math.abs(w) / Math.max(30, cv * 1.25)) * 100)) + "%";
+        el.className = !wh ? "" : cv >= 20 && r < 0.3 ? "lock" : cv >= 5 && r > 1.6 ? "spin" : "";
+      }
+      const at = c && c.at;
+      const compass = (h) => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(h / 45) % 8];
+      if (q("dg-pitch")) {
+        q("dg-pitch").textContent = at ? at[0] + "°" : "–";
+        q("dg-roll").textContent = at ? at[1] + "°" : "–";
+        q("dg-hd").textContent = c && c.hd != null ? `${c.hd}° ${compass(c.hd)}` : "–";
+      }
+      q("dg-alt").textContent = c && c.y != null ? Math.round(c.y) + " m" : "–";
+      if (!q("dg-lap")) return;
       q("dg-lap").textContent = c && c.el != null ? fmtRun(c.el) : "–";
       const dl = q("dg-delta");
       dl.textContent = c && c.dl != null ? fmtDelta(c.dl) : "–";
       dl.className = "num delta " + (c && c.dl != null ? (c.dl <= 0 ? "neg" : "pos") : "");
       q("dg-lapno").textContent = c && c.l ? c.l : "–";
-      q("dg-alt").textContent = c && c.y != null ? Math.round(c.y) + " m" : "–";
       const p = c && c.pr != null ? c.pr * 100 : null;
       q("dg-prog").style.width = (p || 0) + "%";
       q("dg-progt").textContent = p != null ? `${p.toFixed(1)}% of the lap` : (c && c.pl ? "In the pit lane" : "Lap progress");

@@ -15,14 +15,16 @@
 <main class="wrap">
   <div class="sessbar" id="sessbar"></div>
   <div class="grid-live">
-    <aside class="card f1card" id="f1tower" aria-label="Timing tower"></aside>
+    <aside class="card f1card lap-only" id="f1tower" aria-label="Timing tower"></aside>
     <section class="card mapcard">
-      <div class="card-h">Live map
+      <div class="card-h"><span id="maptitle">Live map</span>
         <span class="tag box" id="lwtag">…</span>
+        <span class="muted lc fr-only" id="explored"></span>
         <div class="sp toggles">
           <span class="tg on" data-opt="names" title="Show driver names">Names</span>
           <span class="tg" data-opt="trails" title="Show the last seconds of each car's path">Trails</span>
-          <span class="tg on" data-opt="incidents" title="Show where laps were invalidated">Cuts</span>
+          <span class="tg on lap-only" data-opt="incidents" title="Show where laps were invalidated">Cuts</span>
+          <span class="tg on fr-only" data-opt="incidents" title="Show where drivers spun, locked up, rolled or went off the road (last 90 s)">Incidents</span>
           <span class="tg" id="resetmap" title="Reset zoom and position (double-click the map)">Recenter</span>
         </div>
       </div>
@@ -32,15 +34,29 @@
         <div class="maptip hide" id="tip"></div>
         <div class="maplegend">
           <span><i style="background:#4da3ff"></i>car</span>
-          <span><i style="background:transparent;border:2px dashed #ff4d5e"></i>invalid lap</span>
-          <span><i style="background:#ff4d5e"></i>track limits</span>
-          <span><i style="background:#21d3a0"></i>start</span>
+          <span class="lap-only"><i style="background:transparent;border:2px dashed #ff4d5e"></i>invalid lap</span>
+          <span class="lap-only"><i style="background:#ff4d5e"></i>track limits</span>
+          <span class="lap-only"><i style="background:#21d3a0"></i>start</span>
+          <span class="fr-only"><i style="background:rgba(60,70,95,.6);border-radius:2px"></i>rarely driven</span>
+          <span class="fr-only"><i style="background:rgba(255,190,70,1);border-radius:2px"></i>main road</span>
+          <span class="ev-leg fr-only"><i class="evm spin"></i>spin</span><span class="ev-leg fr-only"><i class="evm lock"></i>lock-up</span>
+          <span class="ev-leg fr-only"><i class="evm roll"></i>rollover</span><span class="ev-leg fr-only"><i class="evm off"></i>off-road</span>
         </div>
       </div>
     </section>
 
     <div class="stack">
-      <section class="card">
+      <section class="card fr-only" id="frcard">
+        <div class="card-h">Players <span class="muted lc" id="frcount"></span></div>
+        <div class="tablewrap">
+          <table class="tight" id="frtable">
+            <thead><tr><th>Driver</th><th class="r hide-sm" title="Distance driven this session">Session</th><th class="r">Speed</th></tr></thead>
+            <tbody id="frbody"></tbody>
+          </table>
+        </div>
+        <div class="empty hide" id="frEmpty">Nobody is exploring right now.</div>
+      </section>
+      <section class="card lap-only">
         <div class="card-h">Timing <span class="muted lc" id="sessinfo"></span></div>
         <div class="tablewrap">
           <table id="tower" class="tight">
@@ -52,7 +68,10 @@
         </div>
         <div class="empty hide" id="towerEmpty">Nobody on track right now. Lap times appear here live.</div>
       </section>
-      <section class="card"><div class="card-h">Recent laps <a class="sp muted lc" href="/laps">all laps →</a></div><div id="recentlaps"></div></section>
+      <section class="card lap-only"><div class="card-h">Recent laps <a class="sp muted lc" href="/laps">all laps →</a></div><div id="recentlaps"></div></section>
+      <section class="card fr-only"><div class="card-h">Server records <a class="sp muted lc" href="/records">by car →</a></div>
+        <div class="body" id="frrecords"></div>
+      </section>
     </div>
   </div>
 
@@ -62,9 +81,9 @@
   </section>
 
   <div class="grid-3">
-    <section class="card"><div class="card-h">Track</div><div class="body" id="trackinfo"></div><div class="body pad-t0" id="elev"></div></section>
+    <section class="card"><div class="card-h" id="trackTitle">Track</div><div class="body" id="trackinfo"></div><div class="body pad-t0 lap-only" id="elev"></div></section>
     <section class="card"><div class="card-h">Activity</div><div class="feed" id="feed"></div></section>
-    <div class="stack">
+    <div class="stack lap-only">
       <section class="card"><div class="card-h">Track records <a class="sp muted lc" href="/records">leaderboards →</a></div><div id="top10"></div></section>
       <section class="card"><div class="card-h">Race control</div><div class="feed short" id="rc"></div></section>
     </div>

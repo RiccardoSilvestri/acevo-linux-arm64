@@ -60,6 +60,54 @@
     return (h >>> 0) % 360;
   }
   const colorOf = (name) => `hsl(${hue(String(name || "?"))} 78% 62%)`;
+  const ISO3 = { AFG: "AF", ALB: "AL", DZA: "DZ", AND: "AD", AGO: "AO", ARG: "AR", ARM: "AM", AUS: "AU", AUT: "AT", AZE: "AZ", BHR: "BH", BGD: "BD", BLR: "BY", BEL: "BE", BOL: "BO", BIH: "BA", BRA: "BR", BGR: "BG", KHM: "KH", CMR: "CM", CAN: "CA", CHL: "CL", CHN: "CN", COL: "CO", CRI: "CR", HRV: "HR", CUB: "CU", CYP: "CY", CZE: "CZ", DNK: "DK", DOM: "DO", ECU: "EC", EGY: "EG", SLV: "SV", EST: "EE", ETH: "ET", FIN: "FI", FRA: "FR", GEO: "GE", DEU: "DE", GHA: "GH", GRC: "GR", GTM: "GT", HKG: "HK", HUN: "HU", ISL: "IS", IND: "IN", IDN: "ID", IRN: "IR", IRQ: "IQ", IRL: "IE", ISR: "IL", ITA: "IT", JAM: "JM", JPN: "JP", JOR: "JO", KAZ: "KZ", KEN: "KE", KWT: "KW", KGZ: "KG", LVA: "LV", LBN: "LB", LBY: "LY", LIE: "LI", LTU: "LT", LUX: "LU", MAC: "MO", MYS: "MY", MLT: "MT", MEX: "MX", MDA: "MD", MCO: "MC", MNG: "MN", MNE: "ME", MAR: "MA", NLD: "NL", NZL: "NZ", NGA: "NG", MKD: "MK", NOR: "NO", OMN: "OM", PAK: "PK", PAN: "PA", PRY: "PY", PER: "PE", PHL: "PH", POL: "PL", PRT: "PT", PRI: "PR", QAT: "QA", ROU: "RO", RUS: "RU", SAU: "SA", SRB: "RS", SGP: "SG", SVK: "SK", SVN: "SI", ZAF: "ZA", KOR: "KR", ESP: "ES", LKA: "LK", SWE: "SE", CHE: "CH", SYR: "SY", TWN: "TW", THA: "TH", TUN: "TN", TUR: "TR", UKR: "UA", ARE: "AE", GBR: "GB", USA: "US", URY: "UY", UZB: "UZ", VEN: "VE", VNM: "VN", YEM: "YE", ZWE: "ZW", SMR: "SM", TTO: "TT", NPL: "NP", BHS: "BS", BRB: "BB", XKX: "XK" };
+  const flag = (cc) => {
+    const a = ISO3[cc];
+    if (!a) return cc ? `<span class="flag cc" title="${esc(cc)}">${esc(cc)}</span>` : "";
+    const e = String.fromCodePoint(...[...a].map((c) => 0x1F1E6 + c.charCodeAt(0) - 65));
+    return `<span class="flag" title="${esc(cc)}">${e}</span>`;
+  };
+  const REGION = (() => { try { return new Intl.DisplayNames(["en"], { type: "region" }); } catch (e) { return null; } })();
+  const countryName = (cc) => { const a = ISO3[cc]; try { return a && REGION ? REGION.of(a) : cc || ""; } catch (e) { return cc || ""; } };
+
+  function carIcon(color, title, size) {
+    const c = /^#[0-9a-f]{6}$/i.test(color || "") ? color : "#5b6478";
+    const h = size || 30, w = Math.round(h * 0.52);
+    return `<svg class="caricon" viewBox="0 0 26 50" width="${w}" height="${h}" role="img" aria-label="${esc(title || "car")}"><title>${esc(title || "")}</title>
+      <rect x="1" y="7" width="4" height="9" rx="1.5" fill="#05070b"/><rect x="21" y="7" width="4" height="9" rx="1.5" fill="#05070b"/>
+      <rect x="1" y="33" width="4" height="10" rx="1.5" fill="#05070b"/><rect x="21" y="33" width="4" height="10" rx="1.5" fill="#05070b"/>
+      <path d="M13 1C7 1 4 4 3.6 9L3 41c0 5 4 8 10 8s10-3 10-8L22.4 9C22 4 19 1 13 1Z" fill="${c}" stroke="rgba(255,255,255,.55)" stroke-width="1"/>
+      <path d="M6.5 15.5Q13 12.5 19.5 15.5L18.4 21H7.6Z" fill="#0b1018" opacity=".85"/>
+      <path d="M7.6 35H18.4L19 39.5Q13 42 7 39.5Z" fill="#0b1018" opacity=".8"/>
+      <rect x="7.6" y="21.5" width="10.8" height="13" rx="2" fill="${c}" stroke="rgba(0,0,0,.25)"/></svg>`;
+  }
+  const carLabel = (car, color, paint) => `<span class="carlbl">${carIcon(color, paint || car, 22)}<span>${esc(car || "")}${paint ? ` <span class="muted">· ${esc(paint)}</span>` : ""}</span></span>`;
+
+  const EVENTS = {
+    spin: { label: "Spin", plural: "Spins", color: "#ff8a3d", hint: "The car turned far away from its direction of travel" },
+    lock: { label: "Lock-up", plural: "Lock-ups", color: "#3ccfe0", hint: "Two or more wheels stopped turning under braking" },
+    roll: { label: "Rollover", plural: "Rollovers", color: "#ff4d5e", hint: "The car ended up on its side or roof" },
+    off: { label: "Off-road", plural: "Off-road", color: "#c49a5a", hint: "Tyres picked up dirt: the car left the tarmac" },
+    hit: { label: "Impact", plural: "Impacts", color: "#ffb020", hint: "Hit a barrier, an object or another car at 15 km/h or more (light touches are ignored)" },
+  };
+  function eventText(i) {
+    const v = i.v ? fmtSpeed(i.v) : "";
+    switch (i.k) {
+      case "spin": return i.slip >= 150 ? `spun around${v ? " at " + v : ""}` : `lost the rear${v ? " at " + v : ""}${i.slip ? ` · ${i.slip}° sideways` : ""}`;
+      case "lock": return `locked the wheels${v ? " at " + v : ""}`;
+      case "roll": return `rolled the car${v ? " at " + v : ""}${i.deg >= 150 ? " · onto the roof" : ""}`;
+      case "off": return "went off the road";
+      default: return "";
+    }
+  }
+  function cleanLabel(score) {
+    if (score == null) return { t: "–", c: "" };
+    if (score >= 85) return { t: "Very clean", c: "c1" };
+    if (score >= 65) return { t: "Clean", c: "c2" };
+    if (score >= 40) return { t: "Average", c: "c3" };
+    if (score >= 20) return { t: "Messy", c: "c4" };
+    return { t: "Wild", c: "c5" };
+  }
   const initials = (name) => String(name || "?").split(/\s+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase();
   const enc = encodeURIComponent;
 
@@ -76,7 +124,7 @@
     el.className = "hdr";
     el.innerHTML = `<div class="hdr-in">
       <a class="brand" href="/" title="${esc(SITE.name)}"><i></i><span id="brand-name">${esc(SITE.name)}</span></a>
-      <nav class="nav">${link("/", "live", "Live")}${link("/records", "records", "Leaderboards")}${link("/laps", "laps", "Laps")}</nav>
+      <nav class="nav">${link("/", "live", "Live")}${link("/records", "records", "Leaderboards")}<span class="lap-only">${link("/laps", "laps", "Laps")}</span></nav>
       <div class="chips">
         <span class="chip hide-sm" id="c-track">Track <b>–</b></span>
         <span class="chip" id="c-players">Drivers <b>–</b></span>
@@ -198,6 +246,6 @@
     if (t && !e.target.closest("a")) location.href = t.dataset.href;
   });
 
-  window.ACE = { SITE, speed, speedUnit, fmtSpeed, $, $$, esc, fmtMs, fmtRun, fmtSec, fmtGap, fmtDelta, fmtClock, fmtDate, ago, colorOf, initials, enc,
-    getJSON, header, Live, fillHeader, secText };
+  window.ACE = { SITE, speed, speedUnit, fmtSpeed, flag, $, $$, esc, fmtMs, fmtRun, fmtSec, fmtGap, fmtDelta, fmtClock, fmtDate, ago, colorOf, initials, enc,
+    getJSON, header, Live, fillHeader, secText, countryName, carIcon, carLabel, EVENTS, eventText, cleanLabel };
 })();

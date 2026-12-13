@@ -51,6 +51,20 @@ is doing (gear, rpm, pedals, tyres, damage, electronics).
 - Official race order from the server, gaps measured at the timing lines, penalties and investigations, pit stops,
   race-control messages, DNF/DSQ.
 
+**Free Roam**
+- A map drawn by the drivers themselves: roads appear as they are driven and are coloured by how often they are used,
+  and the page shows the kilometres of road explored.
+- A server card with the traffic settings, the experience, the weather and a load indicator based on late server ticks.
+- Server records: top speed (overall and per car) and total distance driven. The Discord bot announces a new server top speed.
+- Driver profile taken from the car data: country flag, nickname and the real paint colour of the car, in the player
+  list and on the map.
+- Driving events detected from the telemetry (spins, wheel lock-ups, roll-overs, going off the road, impacts) on the
+  map and in the activity feed, and a log of the settings a driver changes on the move (TC, ABS, brake bias, engine map…).
+- Driver pages with distance, top speed, sessions, a garage of the cars driven and a clean-driving score based on
+  spins, off-roads, roll-overs and impacts per 100 km. The leaderboards page lists the most kilometres and the
+  cleanest drivers (from `CLEAN_MIN_KM` kilometres).
+- There are no laps in this mode: lap times are not shown, and driver statistics are collected only in Free Roam.
+
 **Leaderboards and laps**
 - Per-track and per-car leaderboards with sectors and record history.
 - Every lap with the validity decided by the game server; invalid laps never reach a leaderboard.
@@ -70,7 +84,8 @@ is doing (gear, rpm, pedals, tyres, damage, electronics).
 **Operations**
 - Every threshold, path, label and colour is configurable through environment variables ([docs/CONFIGURATION.md](docs/CONFIGURATION.md)).
 - Moderation without restarts: blocked drivers and single removed laps (tombstones).
-- No personal data is published: SteamIDs and IP addresses never leave the backend.
+- SteamIDs and IP addresses never leave the backend. The website shows what a player has in the game: name, nickname,
+  country and the car's paint colour.
 
 ## Requirements
 
@@ -128,7 +143,8 @@ sh tests/e2e/demo.sh            # then open http://127.0.0.1:8099
 ## Tests
 
 ```bash
-python3 tests/test_lapwatch.py  # protocol decoding, lap validity, traces, telemetry (offline)
+python3 tests/test_lapwatch.py  # protocol decoding, lap validity, traces, telemetry, driving events (offline)
+python3 tests/test_ghosts.py    # following the game log, drivers who have left
 sh tests/e2e/run_e2e.sh         # lapwatch + dashboard + WebSocket + REST + security checks
 ```
 

@@ -592,6 +592,28 @@ async def clean_pin_notices(channel):
         pass
 
 
+async def prune_stale_record_pins(channel):
+    """Unpin and delete record posts for tracks no longer in the leaderboard,
+    e.g. the stray Eifel 'records' from before Free Roam had no laps."""
+    st = bot_state()
+    board = leaderboard_snapshot()[1]
+    changed = False
+    for track, mid in list(st.get("record_pins", {}).items()):
+        if track in board:
+            continue
+        try:
+            msg = await channel.fetch_message(mid)
+            await msg.unpin()
+            await msg.delete()
+        except Exception:
+            pass
+        del st["record_pins"][track]
+        changed = True
+        print(f"removed stale record pin for {track}", flush=True)
+    if changed:
+        save_state(st)
+
+
 async def pin_record(track, message):
     if not PIN_RECORDS:
         return
@@ -655,16 +677,34 @@ def board_embed(st, overall):
                 line += f"\n  ❌ last lap {fmt_ms(r['last_ms'])} invalidated"
             lines.append(line)
         e.add_field(name="On the server now", inline=False, value="\n".join(lines))
-    rec = overall.get(tk)
-    if rec:
-        e.add_field(name="Track record", inline=False,
-                    value=f"👑 **{fmt_ms(rec['time_ms'])}** — {rec['driver']} ({rec['car']}, {rec['date']})")
-    laps = track_records(tk)[:BOARD_TOP]
-    if laps:
-        e.add_field(name=f"Top {BOARD_TOP}", inline=False, value="\n".join(
-            f"`{i + 1}.` **{fmt_ms(l['time_ms'])}** {l['driver']} — {l['car']}" for i, l in enumerate(laps)))
-    lw = (st or {}).get("lapwatch") or {}
-    e.set_footer(text="Live board · only valid laps count" + (" · live map active" if lw.get("on") else ""))
+    fr = (st or {}).get("freeroam")
+    if st and st.get("mode") == "FREEROAM":
+        if fr and fr.get("explored_km") is not None:
+            e.add_field(name="Map explored", value=f"🗺 ≈ {fr['explored_km']} km of roads")
+        rec = (fr or {}).get("records") or {}
+        ts = rec.get("top_speed")
+        lines = []
+        if ts:
+            lines.append(f"🏁 **Top speed** — {ts['kmh']} km/h by {ts['name']} ({ts.get('car') or '?'})")
+        if fr and fr.get("explored_km") is not None:
+            lines.append(f"🗺 **Roads explored** — ≈ {fr['explored_km']} km")
+        if rec.get("total_km") is not None:
+            lines.append(f"🧭 **Distance driven** — ≈ {rec['total_km']} km total")
+        if lines:
+            e.add_field(name="Server records", inline=False, value="\n".join(lines))
+        lw = (st or {}).get("lapwatch") or {}
+        e.set_footer(text="Free Roam · explore the Eifel" + (" · live map active" if lw.get("on") else ""))
+    else:
+        rec = overall.get(tk)
+        if rec:
+            e.add_field(name="Track record", inline=False,
+                        value=f"👑 **{fmt_ms(rec['time_ms'])}** — {rec['driver']} ({rec['car']}, {rec['date']})")
+        laps = track_records(tk)[:BOARD_TOP]
+        if laps:
+            e.add_field(name=f"Top {BOARD_TOP}", inline=False, value="\n".join(
+                f"`{i + 1}.` **{fmt_ms(l['time_ms'])}** {l['driver']} — {l['car']}" for i, l in enumerate(laps)))
+        lw = (st or {}).get("lapwatch") or {}
+        e.set_footer(text="Live board · only valid laps count" + (" · live map active" if lw.get("on") else ""))
     e.timestamp = discord.utils.utcnow()
     return e
 
@@ -677,6 +717,9 @@ async def board_loop():
             if ch and LIVE_BOARD:
                 st_file = bot_state()
                 status = await get_status()
+                if not board_loop.pruned:
+                    await prune_stale_record_pins(ch)
+                    board_loop.pruned = True
                 _, overall = leaderboard_snapshot()
                 embed = board_embed(status, overall)
                 msg = None
@@ -699,6 +742,9 @@ async def board_loop():
         except Exception as ex:
             print(f"board: {ex}", flush=True)
         await asyncio.sleep(BOARD_INTERVAL_S)
+
+
+board_loop.pruned = False
 
 
 async def presence_loop():
@@ -819,6 +865,56 @@ async def announce_records(ch, bests, prev_bests, prev_overall):
 
 
 
+FR_SPEED_FLOOR = _env("FR_SPEED_FLOOR", 150, int)   # ignore anything slower as a server record
+FR_SPEED_MARGIN = _env("FR_SPEED_MARGIN", 3, int)   # must beat the record by this many km/h
+
+# Titles of the old, per-person announcements to wipe from the channel.
+FR_STALE_TITLES = {"🏁 FIRST TOP SPEED", "👑 NEW TOP SPEED KING", "⚡ TOP SPEED RECORD",
+                   "🧭 NEW DISTANCE LEADER"}
+
+
+async def announce_server_record(ch, st):
+    """Free Roam has no laps: announce the SERVER top-speed record (a single
+    monotonic value, not a per-person ranking) whenever it is beaten."""
+    if not ch or not st or st.get("mode") != "FREEROAM":
+        return
+    ts = ((st.get("freeroam") or {}).get("records") or {}).get("top_speed")
+    if not ts or ts["kmh"] < FR_SPEED_FLOOR:
+        return
+    state = bot_state()
+    old = (state.get("fr_record") or {}).get("kmh", 0)
+    if ts["kmh"] < old + FR_SPEED_MARGIN:
+        return
+    first = old == 0
+    e = discord.Embed(
+        title="🏁 SERVER TOP SPEED" if first else "⚡ NEW SERVER TOP SPEED RECORD",
+        description=f"New server record: **{ts['kmh']} km/h**",
+        color=COLOR_GOLD)
+    e.add_field(name="Set by", value=f"{ts['name']}" + (f" ({ts['cc']})" if ts.get("cc") else ""))
+    e.add_field(name="Car", value=ts.get("car") or "?")
+    if not first and old:
+        e.add_field(name="Previous record", inline=False, value=f"{old} km/h")
+    if SITE_URL:
+        e.url = SITE_URL
+    e.timestamp = discord.utils.utcnow()
+    await ch.send(embed=e)
+    state["fr_record"] = {"kmh": ts["kmh"], "name": ts["name"]}
+    save_state(state)
+
+
+async def purge_stale_fr_messages(ch):
+    """Delete the earlier, confusing per-person top-speed/distance posts."""
+    try:
+        async for m in ch.history(limit=300):
+            if m.author == client.user and m.embeds and (m.embeds[0].title or "") in FR_STALE_TITLES:
+                try:
+                    await m.delete()
+                except Exception:
+                    pass
+    except Exception as ex:
+        print(f"purge stale fr: {ex}", flush=True)
+
+
 SESS = {"Practice": "Practice", "Qualifying": "Qualifying", "Race": "The race", "Warm-up": "Warm-up", "Hotlap": "Hotlap session"}
 RACE_END_PHASES = ("Overtime_Waiting_For_Others", "Waiting_For_Ai", "Waiting_For_PitBox", "Ended")
 RACE_GO_PHASES = ("Start_Countdown_Lights_Off", "RollingStart_Start_Green_Flag", "RollingStart_End_Green_Flag")
@@ -906,6 +1002,10 @@ async def announcer():
 
             st = await get_status()
             if st:
+                if not announcer.fr_purged:
+                    await purge_stale_fr_messages(ch)
+                    announcer.fr_purged = True
+                await announce_server_record(ch, st)
                 await race_watch(ch, st, race_mem)
                 sess = st.get("session") or {}
                 sid = sess.get("id")
@@ -941,6 +1041,9 @@ async def announcer():
         except Exception as ex:
             print(f"announcer: {ex}", flush=True)
         await asyncio.sleep(ANNOUNCER_INTERVAL_S)
+
+
+announcer.fr_purged = False
 
 
 async def session_end_watch():

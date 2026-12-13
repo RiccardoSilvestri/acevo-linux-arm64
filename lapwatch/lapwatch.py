@@ -51,6 +51,26 @@ SLOW_MIN_REF_KMH = _env("LW_SLOW_MIN_REF_KMH", 80.0, float)
 SLOW_ABS_KMH = _env("LW_SLOW_ABS_KMH", 30.0, float)
 SLOW_CONFIRM_S = _env("LW_SLOW_CONFIRM_S", 1.5, float)
 SLOW_CLEAR_S = _env("LW_SLOW_CLEAR_S", 3.0, float)
+# Driving events detected from the UDP telemetry (attitude + per-wheel speed).
+LOCK_MIN_KMH = _env("LW_LOCK_MIN_KMH", 40.0, float)
+LOCK_RATIO = _env("LW_LOCK_RATIO", 0.3, float)
+LOCK_CONFIRM_S = _env("LW_LOCK_CONFIRM_S", 0.2, float)
+SPIN_MIN_KMH = _env("LW_SPIN_MIN_KMH", 30.0, float)
+SPIN_SLIP_DEG = _env("LW_SPIN_SLIP_DEG", 70.0, float)
+SPIN_CONFIRM_S = _env("LW_SPIN_CONFIRM_S", 0.25, float)
+ROLL_RAD = _env("LW_ROLL_RAD", 1.3, float)
+ROLL_CONFIRM_S = _env("LW_ROLL_CONFIRM_S", 0.2, float)
+WHEELSPIN_CONFIRM_S = _env("LW_WHEELSPIN_CONFIRM_S", 0.3, float)
+EVENT_GAP_S = _env("LW_EVENT_GAP_S", 5.0, float)
+OFF_DIRT = _env("LW_OFF_DIRT", 6, int)
+IMPACT_GAP_S = 3.0
+CLEAN_HIT_KMH = _env("LW_CLEAN_HIT_KMH", 15.0, float)
+CAR_CONTACT_M = _env("LW_CAR_CONTACT_M", 8.0, float)
+# Settings worth logging when a driver changes them on the move.
+TRACKED_SETTINGS = ("tc_level", "tc_cut_level", "abs_level", "esc_level", "ebb_level", "brake_bias",
+                    "engine_map_level", "diff_power_level", "diff_coast_level", "turbo_level",
+                    "ers_deployment_map", "ers_recharge_map")
+SETTING_LOG = _env("LW_SETTING_LOG", 15, int)
 UDP_TELEMETRY_SIZE = 63
 STREAM_GAP_S = _env("LW_STREAM_GAP_S", 2.0, float)
 STREAM_NEW_CONN_BYTES = 1 << 20
@@ -366,6 +386,162 @@ def car_label(cid):
     return cid
 
 
+def wheel_kmh(b):
+    """Per-wheel byte of the UDP telemetry: wheel surface speed on a log
+    scale, 100 = still, above = forwards, below = backwards (fitted on
+    straight-line driving: about 12% per step)."""
+    d = b - 100
+    v = 0.96 * (math.exp(0.12 * abs(d)) - 1.0)
+    return v if d >= 0 else -v
+
+
+def _f32(v):
+    return struct.unpack("<f", int(v).to_bytes(4, "little"))[0] if isinstance(v, int) else None
+
+
+def _srgb(c):
+    c = max(0.0, min(1.0, c))
+    c = 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+    return round(c * 255)
+
+
+# Approximate swatches for the factory paints, which travel by name only.
+PAINT_SWATCHES = [("anthracite", "#3c4048"), ("graphite", "#4a4f57"), ("gunmetal", "#4a4f57"),
+                  ("black", "#17191e"), ("white", "#eceff3"), ("pearl", "#e6e2d8"),
+                  ("silver", "#b9bec6"), ("grey", "#7d848e"), ("gray", "#7d848e"),
+                  ("red", "#c8202f"), ("rosso", "#c8202f"), ("orange", "#f07a1a"),
+                  ("yellow", "#f2c230"), ("giallo", "#f2c230"), ("gold", "#c9a54a"),
+                  ("bronze", "#9c6b3c"), ("brown", "#6b4a32"), ("beige", "#d8c7a0"),
+                  ("green", "#2f9a4a"), ("verde", "#2f9a4a"), ("teal", "#1fa5a5"),
+                  ("cyan", "#1fa5a5"), ("blue", "#2457c5"), ("blu", "#2457c5"),
+                  ("purple", "#7a3fb5"), ("violet", "#7a3fb5"), ("pink", "#e46aa0"),
+                  ("nero", "#17191e"), ("noir", "#17191e"), ("negro", "#17191e"), ("schwarz", "#17191e"),
+                  ("carbon", "#2a2d33"), ("bianco", "#eceff3"), ("blanc", "#eceff3"), ("weiss", "#eceff3"),
+                  ("argent", "#b9bec6"), ("plata", "#b9bec6"), ("platin", "#c9ccd2"), ("titan", "#8f949b"),
+                  ("grigio", "#7d848e"), ("gris", "#7d848e"), ("grau", "#7d848e"), ("tungst", "#6e737b"),
+                  ("rouge", "#c8202f"), ("rojo", "#c8202f"), ("rot", "#c8202f"), ("ruby", "#a3122a"),
+                  ("arancio", "#f07a1a"), ("naranja", "#f07a1a"), ("jaune", "#f2c230"), ("amarillo", "#f2c230"),
+                  ("gelb", "#f2c230"), ("lime", "#9acd32"), ("jade", "#1f6e55"), ("emerald", "#1f8a5a"),
+                  ("olive", "#6b7a3a"), ("vert", "#2f9a4a"), ("grun", "#2f9a4a"), ("bleu", "#2457c5"),
+                  ("azul", "#2457c5"), ("azzurr", "#3b8fd9"), ("blau", "#2457c5"), ("sapphire", "#1f3f9a"),
+                  ("navy", "#1c2a5a"), ("magenta", "#c2307a")]
+
+
+ENGLISH_COLOURS = {"black", "white", "silver", "grey", "gray", "red", "orange", "yellow", "gold",
+                   "green", "blue", "purple", "pink", "brown", "beige", "bronze"}
+
+
+def paint_from_name(path):
+    """'…\\colours\\vw_paint_blue_lapiz.oemmultilayercolor' -> ('Lapiz Blue', '#2457c5')."""
+    m = re.search(r"([A-Za-z0-9_]+)\.oem\w*color$", path or "")
+    if not m:
+        return None, None
+    toks = [t for t in m.group(1).lower().split("_") if t]
+    if "paint" in toks:
+        toks = toks[toks.index("paint") + 1:]
+    elif len(toks) > 1:
+        toks = toks[1:]
+    color = next((hexv for k, hexv in PAINT_SWATCHES if any(t.startswith(k) for t in toks)), None)
+    if (len(toks) > 1 and toks[0] in ENGLISH_COLOURS
+            and not all(re.fullmatch(r"[ivx]+|\d+", t) for t in toks[1:])):
+        toks = toks[1:] + toks[:1]  # "blue lapiz" reads better as "Lapiz Blue"
+    name = " ".join(t.upper() if re.fullmatch(r"[ivx]+|\d+", t) else t.capitalize() for t in toks)
+    return name or None, color
+
+
+def livery(car_state):
+    """Paint of a car, from the 'EXT SKIN' material of its visual preset
+    (CarFinalStateData.10.3[]: name, material.params): either a named factory
+    paint (params.10 = colour asset) or a custom colour (params.1 = linear RGB).
+    Returns (hex colour or None, paint name or None)."""
+    for f, slot in pb_parse(car_state):
+        if f != 10 or not isinstance(slot, bytes):
+            continue
+        for f2, mat in pb_parse(slot):
+            if f2 != 3 or not isinstance(mat, bytes):
+                continue
+            sf = pb_parse(mat)
+            name = (pb_str(pb_first(sf, 1)) or "").upper()
+            if "SKIN" not in name or "INT" in name:
+                continue
+            params = pb_path(sf, (2, 2))
+            if not isinstance(params, bytes):
+                return None, None
+            pf = pb_parse(params)
+            pname, pcol = paint_from_name(pb_str(pb_first(pf, 10)))
+            if pname:
+                return pcol, pname
+            rgb = pb_first(pf, 1)
+            if not isinstance(rgb, bytes) or not rgb:
+                return None, None
+            ch = [_f32(pb_first(pb_parse(rgb), n) or 0) for n in (1, 2, 3)]
+            if any(x is None for x in ch):
+                return None, None
+            return "#%02x%02x%02x" % tuple(_srgb(x) for x in ch), None
+    return None, None
+
+
+def _pb_varint(b, i):
+    r = s = 0
+    while True:
+        c = b[i]
+        i += 1
+        r |= (c & 0x7F) << s
+        s += 7
+        if not c & 0x80:
+            return r, i
+
+
+def pb_parse(b):
+    out = []
+    i = 0
+    try:
+        while i < len(b):
+            k, i = _pb_varint(b, i)
+            f, w = k >> 3, k & 7
+            if w == 0:
+                v, i = _pb_varint(b, i)
+            elif w == 1:
+                v, i = int.from_bytes(b[i:i + 8], "little"), i + 8
+            elif w == 5:
+                v, i = int.from_bytes(b[i:i + 4], "little"), i + 4
+            elif w == 2:
+                ln, i = _pb_varint(b, i)
+                v, i = bytes(b[i:i + ln]), i + ln
+            else:
+                break
+            out.append((f, v))
+    except IndexError:
+        pass
+    return out
+
+
+def pb_first(fields, num):
+    for f, v in fields:
+        if f == num:
+            return v
+    return None
+
+
+def pb_path(fields, path):
+    cur = fields
+    for n in path[:-1]:
+        v = pb_first(cur, n)
+        if not isinstance(v, (bytes, bytearray)):
+            return None
+        cur = pb_parse(v)
+    return pb_first(cur, path[-1])
+
+
+def pb_str(v):
+    if isinstance(v, (bytes, bytearray)):
+        try:
+            return v.decode("utf-8").strip()
+        except UnicodeDecodeError:
+            return None
+    return None
+
+
 class Hub:
     def __init__(self, schema, out_dir, live_server=None, season_file=SEASON_FILE):
         self.schema = schema
@@ -374,6 +550,14 @@ class Hub:
         (self.out / "traces").mkdir(exist_ok=True)
         self.live = live_server
         self.season_file = season_file
+        try:
+            self.car_by_steam = json.loads((self.out / "cars_by_steam.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self.car_by_steam = {}
+        try:
+            self.cars_live = json.loads((self.out / "cars_live.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self.cars_live = {}
         self.now = time.time()
         self.replay = False
         self.cars = {}
@@ -464,7 +648,14 @@ class Hub:
                           "tyres": None, "body_dirt": None, "damage": None,
                           "contacts": {"lap": 0, "total": 0, "last_kmh": None, "last_ts": None,
                                        "last_with": None},
-                          "resets": 0, "last_reset": None},
+                          "resets": 0, "last_reset": None,
+                          "drive": {"km": 0.0, "top": 0, "spins": 0, "locks": 0, "rolls": 0,
+                                    "offs": 0, "wheelspin": 0, "impacts": 0, "clean_km": 0.0,
+                                    "since": round(self.now)},
+                          "changes": []},
+                 "dyn": {"t": None, "lock": None, "spin": None, "spin_max": 0.0, "roll": None,
+                         "ws": None, "last": {}, "dirt": 0, "km_sent": 0.0},
+                 "att": None, "wh": None,
                  "diag_dirty": True, "diag_sent": 0.0}
             self.cars[cid] = c
         c["seen"] = self.now
@@ -549,6 +740,15 @@ class Hub:
             c["h"] = math.degrees(math.atan2(vx, vz)) % 360
         c["pos_t"] = self.now
         c["tel"] = (p[53], p[51] | p[52] << 8, p[54], p[55], p[50] - 128)
+        try:
+            yaw, pitch, roll = struct.unpack_from("<fff", p, 21)
+        except struct.error:
+            yaw = pitch = roll = None
+        if yaw is not None and all(abs(a) < 7 for a in (yaw, pitch, roll)):
+            # yaw is the car's heading (radians, sign flipped vs the map angle)
+            c["att"] = ((-math.degrees(yaw)) % 360, pitch, roll)
+        c["wh"] = [wheel_kmh(b) for b in p[45:49]]
+        self._dynamics(c, sp * 3.6, p[54], p[55])
         c["dirty"] = True
         if c.get("start_pending"):
             c["start"], c["start_pending"] = (round(x, 1), round(z, 1)), False
@@ -572,10 +772,174 @@ class Hub:
             if len(c["trace"]) > TRACE_MAX_POINTS:
                 del c["trace"][:TRACE_MAX_POINTS // 6]
 
+    def _driving_event(self, c, kind, **extra):
+        """Spins, lock-ups, rollovers and off-road excursions. Each kind is
+        rate limited per car so one moment produces one entry."""
+        dyn, drv = c["dyn"], c["diag"]["drive"]
+        if self.now - dyn["last"].get(kind, 0.0) < EVENT_GAP_S:
+            return
+        dyn["last"][kind] = self.now
+        drv[{"spin": "spins", "lock": "locks", "roll": "rolls", "off": "offs"}[kind]] += 1
+        if kind != "lock":
+            drv["clean_km"] = 0.0
+        c["diag_dirty"] = True
+        inc = {"t": kind, "ts": round(self.now, 3), "car": c["id"], "lap": c["lap"],
+               "v": round(c["v"], 1), "x": round(c["x"], 1) if c["x"] is not None else None,
+               "z": round(c["z"], 1) if c["z"] is not None else None, "track": self.track_key()}
+        inc.update(extra)
+        self.incident(inc)
+
+    def _dynamics(self, c, v, thr, brk):
+        dyn, drv = c["dyn"], c["diag"]["drive"]
+        now = self.now
+        dt = min(0.5, now - dyn["t"]) if dyn["t"] else 0.0
+        dyn["t"] = now
+        if dt <= 0:
+            return
+        if v >= 3:
+            d = v / 3.6 * dt / 1000
+            drv["km"] += d
+            drv["clean_km"] += d
+            if drv["km"] - dyn["km_sent"] >= 0.1:
+                dyn["km_sent"] = drv["km"]
+                c["diag_dirty"] = True
+        if 30 <= v < 500 and v > drv["top"]:
+            drv["top"] = round(v)
+        wh, att = c["wh"], c["att"]
+        # A car going sideways has wheels that barely turn: that is a spin, not a lock-up.
+        sideways = (att is not None and v >= SPIN_MIN_KMH and c.get("h") is not None
+                    and abs((att[0] - c["h"] + 180) % 360 - 180) >= 30)
+        # Lock-up: braking hard while two or more wheels turn far slower than the car moves.
+        locked = (not sideways and now - dyn["last"].get("spin", 0.0) >= EVENT_GAP_S
+                  and wh and v >= LOCK_MIN_KMH and brk >= 100
+                  and sum(1 for w in wh if w < v * LOCK_RATIO) >= 2)
+        if locked:
+            dyn["lock"] = dyn["lock"] or now
+            if now - dyn["lock"] >= LOCK_CONFIRM_S:
+                self._driving_event(c, "lock", wheels=[round(w) for w in wh])
+        else:
+            dyn["lock"] = None
+        # Wheelspin: a wheel turning much faster than the car under heavy throttle (counted only).
+        spinning = wh and thr >= 200 and v >= 5 and max(wh) > v * 1.6 + 15
+        if spinning:
+            dyn["ws"] = dyn["ws"] or now
+            if now - dyn["ws"] >= WHEELSPIN_CONFIRM_S and now - dyn["last"].get("ws", 0.0) > EVENT_GAP_S:
+                dyn["last"]["ws"] = now
+                drv["wheelspin"] += 1
+                c["diag_dirty"] = True
+        else:
+            dyn["ws"] = None
+        if not att:
+            return
+        heading, pitch, roll = att
+        # Spin: the nose points far away from the direction of travel.
+        slip = abs((heading - c["h"] + 180) % 360 - 180) if v >= SPIN_MIN_KMH else 0.0
+        if slip >= SPIN_SLIP_DEG:
+            dyn["spin"] = dyn["spin"] or now
+            dyn["spin_max"] = max(dyn["spin_max"], slip)
+            if now - dyn["spin"] >= SPIN_CONFIRM_S:
+                self._driving_event(c, "spin", slip=round(dyn["spin_max"]))
+        else:
+            dyn["spin"], dyn["spin_max"] = None, 0.0
+        # Rollover: on the side or on the roof.
+        if abs(roll) >= ROLL_RAD or abs(pitch) >= ROLL_RAD:
+            dyn["roll"] = dyn["roll"] or now
+            if now - dyn["roll"] >= ROLL_CONFIRM_S:
+                self._driving_event(c, "roll", deg=round(math.degrees(max(abs(roll), abs(pitch)))))
+        else:
+            dyn["roll"] = None
+
+    def _netcar(self, body):
+        top = pb_parse(body)
+        car = pb_first(top, 1)
+        prof = pb_first(top, 2)
+        guid = pb_first(top, 3)
+        if not (car and prof and guid):
+            return
+        path = pb_str(pb_path(pb_parse(car), (5, 2, 1)))
+        model = None
+        m = re.search(r"cars[\\/]([a-z0-9_]+)[\\/]", path or "")
+        if m:
+            model = m.group(1)
+        p = pb_parse(prof)
+        steam = pb_str(pb_first(p, 4))
+        if not (model and steam and re.fullmatch(r"7656\d{13}", steam)):
+            return
+        g = pb_parse(guid)
+        a, b = pb_first(g, 1), pb_first(g, 2)
+        if not (isinstance(a, int) and isinstance(b, int)):
+            return
+        cid = f"{a:016x}-{b:016x}"[:8]
+        state = pb_path(pb_parse(car), (5, 2))
+        color, paint = livery(state) if isinstance(state, bytes) else (None, None)
+        info = {"model": model, "steam": steam,
+                "nick": pb_str(pb_first(p, 3)) or pb_str(pb_first(p, 2)),
+                "first": pb_str(pb_first(p, 1)), "last": pb_str(pb_first(p, 2)),
+                "cc": (pb_str(pb_first(p, 6)) or "")[:3].upper() or None,
+                "color": color, "paint": paint}
+        with self.lock:
+            if self.cars_live.get(cid) == info:
+                return
+            self.cars_live[cid] = info
+            snapshot = dict(self.cars_live)
+        self._save_json("cars_live.json", snapshot)
+
+    def _netcar_gone(self, body):
+        g = pb_first(pb_parse(body), 1)
+        if not g:
+            return
+        gp = pb_parse(g)
+        a, b = pb_first(gp, 1), pb_first(gp, 2)
+        if not (isinstance(a, int) and isinstance(b, int)):
+            return
+        cid = f"{a:016x}-{b:016x}"[:8]
+        with self.lock:
+            if cid not in self.cars_live:
+                return
+            del self.cars_live[cid]
+            snapshot = dict(self.cars_live)
+        self._save_json("cars_live.json", snapshot)
+
+    def _save_json(self, fname, data):
+        try:
+            tmp = self.out / (fname + ".tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self.out / fname)
+        except OSError as ex:
+            print(f"lapwatch: cannot save {fname}: {ex}", flush=True)
+
+    def _conn_request(self, body):
+        txt = body.decode("latin-1")
+        sid = re.search(r"7656\d{13}", txt)
+        model = re.search(r"(?:ks|preset)_[a-z0-9_]{3,80}", txt)
+        if not (sid and model):
+            return
+        with self.lock:
+            if self.car_by_steam.get(sid.group(0)) == model.group(0):
+                return
+            self.car_by_steam[sid.group(0)] = model.group(0)
+            snapshot = dict(self.car_by_steam)
+        try:
+            tmp = self.out / "cars_by_steam.json.tmp"
+            tmp.write_text(json.dumps(snapshot), encoding="utf-8")
+            os.replace(tmp, self.out / "cars_by_steam.json")
+        except OSError as ex:
+            print(f"lapwatch: cannot save cars_by_steam: {ex}", flush=True)
+
     def message(self, name, body, c2s, client):
         self.stats["tcp_msgs"] += 1
         self.msg_counts[name] = self.msg_counts.get(name, 0) + 1
         if name == "ServerWorldTime":
+            return
+        if name == "ClientConnectionRequest":
+            if c2s:
+                self._conn_request(body)
+            return
+        if not c2s and name in ("CreateNetcarCommand", "ChangePlayerCarResponseEvent"):
+            self._netcar(body)
+            return
+        if not c2s and name == "DespawnNetcarsCommand":
+            self._netcar_gone(body)
             return
         full = self.schema.lookup(name)
         if full is None or full not in self.schema.msgs:
@@ -676,6 +1040,12 @@ class Hub:
         dd = _bytes8(m.get("tyre_dirt_and_wetness"))
         c["diag"]["tyres"] = {"wear": dw[0:4], "damage": dw[4:8], "dirt": dd[0:4], "wet": dd[4:8]}
         c["diag_dirty"] = True
+        # The game only puts dirt on the tyres off the tarmac and it wears off
+        # within one report (~12 s), so a fresh rise means a new excursion.
+        dirt = max(dd[0:4])
+        if dirt >= OFF_DIRT and c["dyn"]["dirt"] < OFF_DIRT and c["diag"]["drive"]["km"] > 0.05:
+            self._driving_event(c, "off", dirt=round(dirt * 100 / 255))
+        c["dyn"]["dirt"] = dirt
 
     def on_UpdateVisualDamages(self, m, c2s, client):
         if not m.get("car_id"):
@@ -727,6 +1097,25 @@ class Hub:
                    "x": c["x"], "z": c["z"], "track": self.track_key()}
             self.incident(inc)
 
+    def on_CarCollisionEvent(self, m, c2s, client):
+        # Since game 0.10 the event no longer names the other car: a contact
+        # is with a car when another driver is within a few metres.
+        if not c2s:
+            return
+        c = self._bind(client, m.get("my_car_pguid"))
+        if c is None or m.get("colliderGroup") == 1:  # group 1 = underbody on the ground
+            return
+        wp = m.get("worldPos") or {}
+        other = None
+        if wp.get("x") is not None:
+            for o in self.cars.values():
+                if (o is not c and o["x"] is not None and self.now - o["pos_t"] < 2
+                        and math.hypot(o["x"] - wp["x"], o["z"] - wp.get("z", 0.0)) < CAR_CONTACT_M):
+                    other = o["id"]
+                    break
+        m = dict(m, optional_other_car_pguid=other)
+        self.on_CarCollisionEventData(m, c2s, client)
+
     def on_CarCollisionEventData(self, m, c2s, client):
         if not c2s:
             return
@@ -735,7 +1124,7 @@ class Hub:
             return
         v = m.get("relative_impact_velocity", 0.0)
         n = m.get("normal") or {}
-        if v < MIN_IMPACT_MS or abs(n.get("y", 0.0)) > FLOOR_NORMAL_Y:
+        if v < MIN_IMPACT_MS or v > 140 or abs(n.get("y", 0.0)) > FLOOR_NORMAL_Y:
             return
         ct = c["diag"]["contacts"]
         ct["lap"] += 1
@@ -743,6 +1132,12 @@ class Hub:
         ct["last_kmh"] = round(v * 3.6)
         ct["last_ts"] = round(self.now, 1)
         ct["last_with"] = "car" if m.get("optional_other_car_pguid") else "barrier"
+        if v * 3.6 >= CLEAN_HIT_KMH:
+            c["diag"]["drive"]["clean_km"] = 0.0
+            # One crash produces a burst of contact reports: count it once.
+            if self.now - c["dyn"]["last"].get("impact", -1e9) >= IMPACT_GAP_S:
+                c["diag"]["drive"]["impacts"] += 1
+            c["dyn"]["last"]["impact"] = self.now
         c["diag_dirty"] = True
         if not HITS_ENABLED:
             return
@@ -781,6 +1176,17 @@ class Hub:
             e = dict(m["electronics_values"])
             if "brake_bias" in e:
                 e["brake_bias"] = round(e["brake_bias"], 4)
+            prev = d["elec"]
+            if prev is not None:
+                # proto3 leaves out zero values, so a missing key means 0
+                for k in TRACKED_SETTINGS:
+                    if k not in e and k not in prev:
+                        continue
+                    a, b = prev.get(k, 0), e.get(k, 0)
+                    if a != b and not (isinstance(a, (int, float)) and a < 0 and k != "brake_bias"):
+                        d["changes"].append({"k": k, "from": a, "to": b, "ts": round(self.now, 1),
+                                             "v": round(c["v"])})
+                del d["changes"][:-SETTING_LOG]
             c["elec"] = d["elec"] = e
         if "assists_values" in m:
             d["assists"] = dict(m["assists_values"])
@@ -1241,6 +1647,12 @@ class Hub:
                              "el": round((self.now - c["lap_t0"]) * 1000) if c["lap_t0"] else None,
                              "rt": c["rt"], "loc": c["diag"]["loc"], "tl": c.get("tel"),
                              "sl": 1 if c.get("slow") else 0})
+                if c["att"]:
+                    hd, pitch, roll = c["att"]
+                    cars[-1]["hd"] = round(hd)
+                    cars[-1]["at"] = [round(math.degrees(pitch)), round(math.degrees(roll))]
+                if c["wh"]:
+                    cars[-1]["wh"] = [round(w) for w in c["wh"]]
                 if cars[-1]["el"] is not None and cars[-1]["el"] < 0:
                     cars[-1]["el"] = None
                 if cars[-1]["el"] is not None and cars[-1]["rt"] is not None and cars[-1]["el"] > DELTA_MIN_MS:

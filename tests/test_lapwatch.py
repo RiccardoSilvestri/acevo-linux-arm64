@@ -47,7 +47,16 @@ def main():
     check("UDP positions decoded", hub.stats["udp_pos"] > 1000, hub.stats["udp_pos"])
     kinds = {i["t"] for i in hub.recent_incidents}
     check("incidents: cuts and resets, no impacts", "cut" in kinds and "hit" not in kinds
-          and kinds <= {"cut", "reset"}, kinds)
+          and kinds <= {"cut", "reset", "spin", "lock", "roll", "off"}, kinds)
+    cars = [c for c in hub.cars.values() if c["x"] is not None]
+    check("attitude and wheel speeds decoded", all(c["att"] and len(c["wh"]) == 4 for c in cars))
+    drv = cars[0]["diag"]["drive"] if cars else {}
+    check("distance and top speed tracked", drv.get("km", 0) > 10 and drv.get("top", 0) > 200, drv)
+    pos = hub.positions_frame()["cars"]
+    check("positions carry heading, attitude, wheels", all({"hd", "at", "wh"} <= set(p) for p in pos), pos[:1])
+    check("paint from a factory colour name", L.paint_from_name(
+        "content\\cars\\x\\colours\\vw_paint_blue_lapiz.oemmultilayercolor") == ("Lapiz Blue", "#2457c5"))
+    check("wheel byte 100 = still", L.wheel_kmh(100) == 0 and L.wheel_kmh(140) > 100 and L.wheel_kmh(80) < 0)
 
     tr = list((tmp / "out" / "traces").glob("*.json"))
     check("map trace saved", len(tr) == 1, tr)

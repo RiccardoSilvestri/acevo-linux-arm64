@@ -90,6 +90,7 @@ exist yet. Afterwards edit `server-data/server/server_config.json` or use the bo
 | `BLOCKED_DRIVERS` | — | Comma-separated nicknames never saved (in addition to `blocked.json`) |
 | `ACE_LOG_FALLBACK` | `0` | `1` saves laps from the game log when lapwatch is down (the log does not know lap validity) |
 | `RECORD_HISTORY_KEEP` | `50` | Record-history entries kept per track |
+| `CLEAN_MIN_KM` | `20` | Free Roam: kilometres a driver needs to enter the "cleanest drivers" ranking |
 | `CONSISTENCY_WINDOW`, `CONSISTENCY_LAPS` | `1.07`, `15` | Laps within 7% of the best, last 15, make the consistency figure |
 
 **Server and limits**
@@ -108,7 +109,7 @@ exist yet. Afterwards edit `server-data/server/server_config.json` or use the bo
 
 **Paths** (inside the container; the defaults match the Compose file): `ACE_LAPWATCH_DIR`, `ACE_LAPWATCH_SOCK`
 (Unix socket path or `tcp://host:port`), `ACE_HISTORY`, `ACE_DB`, `ACE_BLOCKED`, `ACE_REMOVED`, `ACE_LOG`,
-`ACE_CONFIG`, `ACE_SEASON`, `ACE_CARS`, `ACE_API`.
+`ACE_CONFIG`, `ACE_SEASON`, `ACE_CARS`, `ACE_API`, `ACE_DRIVER_STATS` (Free Roam driver statistics).
 
 ## `config/lapwatch.env`
 
@@ -124,6 +125,14 @@ exist yet. Afterwards edit `server-data/server/server_config.json` or use the bo
 | `LW_SLOW_ABS_KMH` | `30` | Where the reference speed is unknown (off the racing line, no reference lap): below this speed on track. Never on the grid or in the pit lane |
 | `LW_SLOW_CONFIRM_S`, `LW_SLOW_CLEAR_S` | `1.5`, `3` | Time slow before the yellow, time at normal speed before it clears |
 | `LW_RESET_DEDUP_S` | `3` | Same teleport seen by several clients is counted once |
+| `LW_LOCK_MIN_KMH`, `LW_LOCK_RATIO`, `LW_LOCK_CONFIRM_S` | `40`, `0.3`, `0.2` | Wheel lock-up: minimum speed, a wheel slower than this fraction of the car's speed counts as locked (two wheels needed), and how long it must last |
+| `LW_SPIN_MIN_KMH`, `LW_SPIN_SLIP_DEG`, `LW_SPIN_CONFIRM_S` | `30`, `70`, `0.25` | Spin: minimum speed, angle in degrees between where the car points and where it travels, and how long it must last |
+| `LW_ROLL_RAD`, `LW_ROLL_CONFIRM_S` | `1.3`, `0.2` | Roll-over: roll or pitch in radians, and how long it must last |
+| `LW_WHEELSPIN_CONFIRM_S` | `0.3` | Wheelspin is only counted, after this long |
+| `LW_EVENT_GAP_S` | `5` | Minimum time between two events of the same kind for one car |
+| `LW_OFF_DIRT` | `6` | Tyre dirt level that counts as going off the road |
+| `LW_CLEAN_HIT_KMH`, `LW_CAR_CONTACT_M` | `15`, `8` | Impacts from this speed count against clean driving; another car within this distance (m) is credited with the contact |
+| `LW_SETTING_LOG` | `15` | Settings changes kept per car |
 | `LW_TRACE_STEP_S` | `0.2` | Sampling period of the lap trace |
 | `LW_TRACE_MAX_POINTS` | `6000` | Trace buffer per car |
 | `LW_TRACE_MIN_POINTS`, `LW_TRACE_MIN_LAP_MS` | `50`, `20000` | Minimum lap to become the reference trace |
@@ -158,6 +167,7 @@ exist yet. Afterwards edit `server-data/server/server_config.json` or use the bo
 | `ACE_SITE_URL` | — | Public URL of the website, used in links |
 | `SERVER_BASE_NAME` | `ACE Server` | Server name restored when challenge mode ends; used in challenge names |
 | `SERVER_NAME_MAX` | `60` | Maximum server name length |
+| `FR_SPEED_FLOOR`, `FR_SPEED_MARGIN` | `150`, `3` | Free Roam: lowest server top speed (km/h) worth announcing, and how much a new record must beat the old one by |
 | `BOARD_INTERVAL_S`, `PRESENCE_INTERVAL_S`, `LAPFEED_INTERVAL_S`, `ANNOUNCER_INTERVAL_S` | `45`, `60`, `4`, `5` | Loop periods |
 | `BOARD_MAX_DRIVERS`, `BOARD_TOP` | `8`, `5` | Size of the live board |
 | `MIN_SESSION_MIN`, `MAX_SESSION_MIN`, `MAX_PLAYERS_LIMIT` | `10`, `1440`, `30` | Limits of the admin commands |

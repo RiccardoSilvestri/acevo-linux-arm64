@@ -31,6 +31,21 @@
     setTrace(doc) {
       this.trace = doc && doc.pts && doc.pts.length > 30 ? doc.pts : null;
       this.marks = (doc && doc.marks) || [];
+      if (!this.trace && doc && doc.cov && doc.cov.length) {
+        const g = doc.g || 5;
+        this.covMax = doc.cmax || 1;
+        if (doc.v === 2) {
+          for (let i = 0; i + 2 < doc.cov.length; i += 3) {
+            const x = doc.cov[i] * g, z = doc.cov[i + 1] * g, n = doc.cov[i + 2];
+            this.crumbs.set(Math.round(x / 5) + "," + Math.round(z / 5), [x, z, n]);
+          }
+        } else {
+          for (let i = 0; i + 1 < doc.cov.length; i += 2) {
+            const x = doc.cov[i] * g, z = doc.cov[i + 1] * g;
+            this.crumbs.set(Math.round(x / 5) + "," + Math.round(z / 5), [x, z, 1]);
+          }
+        }
+      }
       this._fitBounds();
       this.bgDirty = true;
     }
@@ -42,7 +57,7 @@
         seen.add(c.i);
         let s = this.cars.get(c.i);
         if (!s) { s = { x: c.x, z: c.z, trail: [], lt: 0 }; this.cars.set(c.i, s); }
-        s.sx = c.x; s.sz = c.z; s.v = c.v; s.h = c.h; s.ok = c.ok; s.lap = c.l; s.pl = c.pl; s.sl = c.sl;
+        s.sx = c.x; s.sz = c.z; s.v = c.v; s.h = c.h; s.hd = c.hd; s.ok = c.ok; s.lap = c.l; s.pl = c.pl; s.sl = c.sl;
         s.cuts = c.c; s.n = c.n; s.pit = c.p; s.t0 = now;
         if (!this.trace) this._crumb(c.x, c.z);
       }
@@ -58,7 +73,9 @@
 
     _crumb(x, z) {
       const key = Math.round(x / 5) + "," + Math.round(z / 5);
-      if (!this.crumbs.has(key)) { this.crumbs.set(key, [x, z]); this.crumbN++; if (this.crumbN % 40 === 0) this.bgDirty = true; }
+      const ex = this.crumbs.get(key);
+      if (ex) { ex[2] = (ex[2] || 1) + 1; if (ex[2] > (this.covMax || 1)) this.covMax = ex[2]; }
+      else { this.crumbs.set(key, [x, z, 1]); this.crumbN++; if (this.crumbN % 40 === 0) this.bgDirty = true; }
     }
     _fitBounds() {
       let pts = this.trace;
@@ -165,10 +182,23 @@
         }
         this._drawMarks(g, k);
       } else {
-        g.fillStyle = "rgba(120,140,185,.45)";
-        for (const p of this.crumbs.values()) { const [x, y] = this._tx(p[0], p[1]); g.fillRect(x - 2, y - 2, 4, 4); }
+        const sz = Math.max(2, Math.min(10, 9 * this._base().s * this.zoom));
+        const norm = Math.log(Math.max(2, this.covMax || 1));
+        for (const p of this.crumbs.values()) {
+          const [x, y] = this._tx(p[0], p[1]);
+          const t = Math.min(1, Math.log(1 + (p[2] || 1)) / norm);
+          g.fillStyle = this._heat(t);
+          g.fillRect(x - sz / 2, y - sz / 2, sz, sz);
+        }
       }
       this.bgDirty = false;
+    }
+    _heat(t) {
+      const stops = [[60, 70, 95, 0.35], [70, 110, 180, 0.7], [90, 200, 210, 0.9], [255, 190, 70, 1]];
+      const s = t * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(s)), f = s - i;
+      const a = stops[i], b = stops[i + 1];
+      const c = (j) => Math.round(a[j] + (b[j] - a[j]) * f);
+      return `rgba(${c(0)},${c(1)},${c(2)},${(a[3] + (b[3] - a[3]) * f).toFixed(2)})`;
     }
     _dirAt(x, z) {
       let bi = 0, bd = 1e18;
@@ -217,7 +247,17 @@
         for (const i of this.inc) {
           const a = 1 - (now - i.t) / 90000, [x, y] = this._tx(i.x, i.z);
           c.globalAlpha = Math.max(0.15, a);
+          const ev = window.ACE && ACE.EVENTS[i.k];
           if (i.k === "cut") { c.fillStyle = "#ff4d5e"; c.beginPath(); c.moveTo(x, y - 6); c.lineTo(x + 6, y + 5); c.lineTo(x - 6, y + 5); c.closePath(); c.fill(); }
+          else if (ev && i.k !== "hit") {
+            c.fillStyle = "rgba(9,12,18,.85)"; c.beginPath(); c.arc(x, y, 8, 0, TAU); c.fill();
+            c.strokeStyle = ev.color; c.fillStyle = ev.color; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 8, 0, TAU); c.stroke();
+            c.beginPath();
+            if (i.k === "spin") { c.arc(x, y, 3.6, 0.4, TAU - 0.6); c.stroke(); }
+            else if (i.k === "lock") { c.moveTo(x - 4, y); c.lineTo(x + 4, y); c.stroke(); c.beginPath(); c.moveTo(x, y - 4); c.lineTo(x, y + 4); c.stroke(); }
+            else if (i.k === "roll") { c.moveTo(x, y - 4.5); c.lineTo(x + 4, y + 3.5); c.lineTo(x - 4, y + 3.5); c.closePath(); c.fill(); }
+            else { c.arc(x, y, 3, 0, TAU); c.fill(); }
+          }
           else { c.strokeStyle = "#ffb020"; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 4, y - 4); c.lineTo(x + 4, y + 4); c.moveTo(x + 4, y - 4); c.lineTo(x - 4, y + 4); c.stroke(); }
         }
         c.globalAlpha = 1;
@@ -245,8 +285,9 @@
         }
         const r = isSel ? 9 : isHov ? 8 : 6.5;
         if (isSel) { c.fillStyle = col; c.globalAlpha = 0.18; c.beginPath(); c.arc(x, y, 20, 0, TAU); c.fill(); c.globalAlpha = 1; }
-        if (s.v > 8) {
-          c.save(); c.translate(x, y); c.rotate(FX * hr);
+        if (s.v > 8 || (s.hd != null && s.v > 2)) {
+          const ha = s.hd != null ? s.hd * Math.PI / 180 : hr;
+          c.save(); c.translate(x, y); c.rotate(FX * ha);
           c.fillStyle = col; c.beginPath(); c.moveTo(0, -r - 6); c.lineTo(4, -r - 0.5); c.lineTo(-4, -r - 0.5); c.closePath(); c.fill(); c.restore();
         }
         c.globalAlpha = s.pl ? 0.55 : 1;
