@@ -198,6 +198,7 @@
       <div class="param"><span>Weather</span><b>${esc(cap(status.weather))}</b></div>
       <div class="param"><span>Explored</span><b class="num">${fr.explored_km != null ? "≈ " + fr.explored_km + " km" : "–"}</b></div>
       <div class="param"><span>Server load</span><b>${loadHtml(fr.load)}</b></div>
+      ${status.update && status.update.available ? '<div class="param"><span>Game update</span><b class="load-busy" title="A newer dedicated-server build is on Steam">available</b></div>' : ""}
     </div>`;
       const ex = $("#explored"); if (ex) ex.textContent = fr.explored_km != null ? `≈ ${fr.explored_km} km of roads explored` : "";
       return;
@@ -345,7 +346,7 @@
   }
 
   live.on("hello", (m) => {
-    (m.laps || []).slice(-40).forEach((l) => lapItem(l, false));
+    if (!document.body.classList.contains("fr")) (m.laps || []).slice(-40).forEach((l) => lapItem(l, false));
     (m.inc || []).slice(-40).forEach((i) => incItem(i, false));
     (m.inc || []).filter((i) => (i.k === "cut" || (freeRoam() && EVENTS[i.k] && i.k !== "hit")) && (!i.track || i.track === trackKey)).forEach((i) => map.addIncident(i));
     renderRecent(); renderDiag(); mapMsg(); sessbar.render();
@@ -391,7 +392,7 @@
       pushFeed("ph" + k + Math.round(live.serverNow() / 30), live.serverNow(), "session", `<b>${esc(r.session)}</b> — ${esc(ACESession.phaseText(r.phase))}`, true);
     lastPhase = k;
   });
-  live.on("lap", (l) => { lapItem(l, true); renderTower(); renderRecent(); });
+  live.on("lap", (l) => { if (document.body.classList.contains("fr")) return; lapItem(l, true); renderTower(); renderRecent(); });
   live.on("inc", (i) => {
     incItem(i, true);
     if ((i.k === "cut" || (freeRoam() && EVENTS[i.k] && i.k !== "hit")) && (!i.track || i.track === trackKey)) map.addIncident(i);

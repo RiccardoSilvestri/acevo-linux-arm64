@@ -56,6 +56,7 @@ Cloudflare; the address ranges are listed in `config/proxy/default.conf.template
 | `ACE_MAX_PLAYERS` | `16` | First-start value of `max_players` |
 | `ACE_DRIVER_PASSWORD`, `ACE_ADMIN_PASSWORD`, `ACE_SPECTATOR_PASSWORD` | empty | First-start passwords |
 | `ACE_HTTP_PORT` | `8000` | Port of the game's HTTP API (internal network only) |
+| `ACE_TRAFFIC_FIX` | `true` | Run a patched copy of the executable with a verified fix for the Free Roam AI-traffic crash (the Steam executable itself is never modified); `false` disables it |
 | `BOX64_DYNAREC_STRONGMEM` | `3` | Box64 memory ordering; 3 is the stable value for this server |
 | `WINEDEBUG`, `WINEESYNC`, `WINEDLLOVERRIDES` | `-all`, `1`, `explorer.exe=d` | Wine settings |
 

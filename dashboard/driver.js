@@ -31,7 +31,10 @@
       const cl = cleanLabel(c.score);
       out.push(stat("Distance", km(c.km), "km", "Everything driven in Free Roam on this server"));
       out.push(stat("Top speed", c.top ? fmtSpeed(c.top).replace(/ .*/, "") : "–", c.top ? ACE.speedUnit : ""));
-      out.push(stat("Sessions", c.sessions));
+      out.push(stat("Entries", c.sessions, "", "How many times they joined the server"));
+      if (c.secs) out.push(stat("Time driven", dur(c.secs), "", "Total time on the server"));
+      if (c.secs && c.sessions) out.push(stat("Avg visit", dur(c.secs / c.sessions)));
+      if (c.days) out.push(stat("Days active", c.days));
       out.push(`<div class="stat" title="Incidents per 100 km: spins, off-road, impacts of 15 km/h or more; rollovers count double. ${c.rate != null ? c.rate + " per 100 km" : ""}">
         <div class="k">Clean driving</div><div class="v"><span class="score ${cl.c}">${c.score != null && c.km >= 2 ? c.score : "–"}</span> <small>${c.km >= 2 ? esc(cl.t) : "needs 2 km"}</small></div></div>`);
     }
@@ -43,6 +46,32 @@
       out.push(stat("Track-limit laps", d.cut_laps != null ? d.cut_laps : d.cuts, "", "Laps where the game reported at least one track-limit violation"));
     }
     $("#stats").innerHTML = out.join("");
+  }
+
+  const dur = (s) => (s >= 3600 ? (s / 3600).toFixed(s >= 36000 ? 0 : 1) + " h" : s >= 60 ? Math.round(s / 60) + " min" : Math.round(s) + " s");
+
+  function activity(d) {
+    const c = d.career;
+    const show = !!(c && c.log && c.log.length);
+    $("#actRow").classList.toggle("hide", !show);
+    if (!show) return;
+    $("#visits").innerHTML = `<table class="tight"><thead><tr><th>When</th><th class="r">Length</th><th class="hide-sm">Car</th><th class="r">Distance</th><th class="r hide-sm">Top speed</th><th class="r hide-sm">Incidents</th></tr></thead><tbody>${c.log.map((v) => {
+      const inc = v.spins + v.offs + v.rolls + v.impacts;
+      return `<tr><td>${esc(fmtDate(v.s))}<div class="small muted">${ago(v.s)}</div></td><td class="r num">${dur(v.e - v.s)}</td>
+        <td class="hide-sm">${esc(v.car || "–")}</td><td class="r num">${km(v.km)} <small class="muted">km</small></td>
+        <td class="r num hide-sm">${v.top ? fmtSpeed(v.top) : "–"}</td><td class="r num hide-sm ${inc ? "" : "muted"}">${inc}</td></tr>`;
+    }).join("")}</tbody></table>`;
+    const off = -new Date().getTimezoneOffset() / 60;
+    const local = Array.from({ length: 24 }, (_, h) => c.hours[(((h - off) % 24) + 24) % 24] || 0);
+    const mx = Math.max(1, ...local);
+    $("#hours").innerHTML = local.map((v, h) => `<i title="${String(h).padStart(2, "0")}:00 · ${dur(v)}" style="height:${Math.max(4, (v / mx) * 100)}%;opacity:${v ? 1 : .25}"></i>`).join("") +
+      `<div class="hx"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>`;
+    const set = new Set(c.daily || []), cells = [];
+    for (let i = 59; i >= 0; i--) {
+      const t = new Date(Date.now() - i * 86400000), k = t.toISOString().slice(0, 10);
+      cells.push(`<i class="${set.has(k) ? "on" : ""}" title="${k}"></i>`);
+    }
+    $("#days").innerHTML = cells.join("");
   }
 
   function style(d) {
@@ -108,7 +137,7 @@
     if (!fr) d.career = null;
     header(d); stats(d);
     $("#careerRow").classList.toggle("hide", !d.career);
-    style(d); garage(d); laps(d);
+    style(d); garage(d); activity(d); laps(d);
   }
   load();
   live.on("lap", (l) => { if (l.driver.toLowerCase() === name.toLowerCase()) setTimeout(load, 700); });

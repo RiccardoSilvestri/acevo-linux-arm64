@@ -1,7 +1,7 @@
 # Game protocol notes
 
 What `lapwatch` relies on, learned by observing the traffic between a dedicated server and its clients. Field
-names and meanings are inferred from that traffic alone. Everything here may change with a
+names come from the protobuf descriptors embedded in the server executable. Everything here may change with a
 game update.
 
 ## Transport

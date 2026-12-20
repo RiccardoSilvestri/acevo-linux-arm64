@@ -124,7 +124,7 @@
     el.className = "hdr";
     el.innerHTML = `<div class="hdr-in">
       <a class="brand" href="/" title="${esc(SITE.name)}"><i></i><span id="brand-name">${esc(SITE.name)}</span></a>
-      <nav class="nav">${link("/", "live", "Live")}${link("/records", "records", "Leaderboards")}<span class="lap-only">${link("/laps", "laps", "Laps")}</span></nav>
+      <nav class="nav">${link("/", "live", "Live")}${link("/records", "records", "Leaderboards")}<span class="fr-only">${link("/players", "players", "Players")}</span><span class="lap-only">${link("/laps", "laps", "Laps")}</span>${link("/system", "system", "System")}</nav>
       <div class="chips">
         <span class="chip hide-sm" id="c-track">Track <b>–</b></span>
         <span class="chip" id="c-players">Drivers <b>–</b></span>

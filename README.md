@@ -86,6 +86,11 @@ is doing (gear, rpm, pedals, tyres, damage, electronics).
 - Moderation without restarts: blocked drivers and single removed laps (tombstones).
 - SteamIDs and IP addresses never leave the backend. The website shows what a player has in the game: name, nickname,
   country and the car's paint colour.
+- A Players page ranking every driver who has ever joined by how often they come back, with their online status.
+- A System page with live host and per-container CPU, memory, network and disk usage, and a check for a newer
+  dedicated-server build on Steam.
+- A verified fix for the Free Roam AI-traffic crash, applied to a patched copy of the executable; the Steam
+  executable is never modified ([docs/CONFIGURATION.md](docs/CONFIGURATION.md)).
 
 ## Requirements
 

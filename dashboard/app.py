@@ -1,4 +1,5 @@
 import base64
+import sysmon
 import calendar
 import hashlib
 import html
@@ -332,9 +333,28 @@ def car_by_steam():
     return _car_steam["map"]
 
 
+def _load_car_models():
+    """Exact names: preset (preset_x_mech_n) and runtime model (ks_x) -> display name."""
+    exact = {}
+    try:
+        with open(os.path.join(APP_DIR, "car_models.json"), encoding="utf-8") as f:
+            for c in json.load(f):
+                base = c["display_name"].split(" - ")[0]
+                exact[c["internal_name"]] = base
+                exact.setdefault(c["runtime_name"], base)
+    except (OSError, ValueError, KeyError):
+        pass
+    return exact
+
+
+_CAR_EXACT = _load_car_models()
+
+
 def pretty_car(model):
     if not model:
         return None
+    if model in _CAR_EXACT:
+        return _CAR_EXACT[model]
     compact = model.replace("ks_", "").replace("_", "")
     for key, display in _CAR_NAMES.items():
         if key in compact:
@@ -510,7 +530,29 @@ def driver_stats_update(cid, d):
             rec[k] = round(rec.get(k, 0) + delta[k], 3)
         rec["top"] = max(rec.get("top", 0), drv.get("top", 0))
         rec["name"] = who["name"]
+        dt = min(20.0, max(0.0, now - rec.get("last_seen", now)))
         rec["last_seen"] = round(now)
+        rec["secs"] = round(rec.get("secs", 0) + dt, 1)
+        hrs = rec.setdefault("hrs", [0] * 24)
+        hrs[time.gmtime(now).tm_hour] = round(hrs[time.gmtime(now).tm_hour] + dt, 1)
+        today = time.strftime("%Y-%m-%d", time.gmtime(now))
+        days = rec.setdefault("days", [])
+        if not days or days[-1] != today:
+            days.append(today)
+            del days[:-400]
+        log = rec.setdefault("log", [])
+        ent = next((e for e in reversed(log) if e["k"] == key), None)
+        if ent is None:
+            ent = {"k": key, "s": round(now), "car": None, "km": 0.0, "top": 0,
+                   **{c: 0 for c in DRIVER_COUNTERS if c != "km"}}
+            log.append(ent)
+            del log[:-60]
+        ent["e"] = round(now)
+        ent["top"] = max(ent["top"], drv.get("top", 0))
+        for k in DRIVER_COUNTERS:
+            ent[k] = round(ent.get(k, 0) + delta[k], 3)
+        if who.get("car"):
+            ent["car"] = who["car"]
         for k in ("cc", "nick"):
             if who.get(k):
                 rec[k] = who[k]
@@ -543,7 +585,7 @@ def driver_stats_save():
         print(f"driver stats save failed: {ex}", flush=True)
 
 
-def driver_public(rec):
+def driver_public(rec, full=False):
     cars = sorted(({"car": c, "km": round(v.get("km", 0), 1), "color": v.get("color"),
                     "paint": v.get("paint")} for c, v in rec.get("cars", {}).items()),
                   key=lambda x: -x["km"])
@@ -552,7 +594,12 @@ def driver_public(rec):
             "sessions": rec.get("sessions", 0), "first_seen": rec.get("first_seen"),
             "last_seen": rec.get("last_seen"),
             **{k: int(rec.get(k, 0)) for k in DRIVER_COUNTERS if k != "km"},
-            "rate": incident_rate(rec), "score": clean_score(rec), "cars": cars}
+            "rate": incident_rate(rec), "score": clean_score(rec), "cars": cars,
+            "secs": round(rec.get("secs", 0)), "days": len(rec.get("days", [])),
+            **({"hours": rec.get("hrs", [0] * 24),
+                "daily": rec.get("days", [])[-60:],
+                "log": [{k: v for k, v in e.items() if k != "k"} for e in reversed(rec.get("log", []))]}
+               if full else {})}
 
 
 def server_rates():
@@ -574,6 +621,27 @@ def api_drivers(qs):
     clean = sorted(ranked, key=lambda r: (-r["score"], -r["km"]))
     return {"by_km": by_km[:limit], "clean": clean[:limit], "clean_min_km": CLEAN_MIN_KM, "avg": server_rates(),
             "total_km": round(sum(r["km"] for r in rows), 1), "drivers": len(rows)}
+
+
+def api_players(qs):
+    blocked = blocked_drivers()
+    online = {d.get("name", "").lower(): d for d in CID_DRIVER.values()}
+    with _dstats_lock:
+        rows = [driver_public(r) for k, r in _dstats["drivers"].items() if k not in blocked]
+    for r in rows:
+        o = online.get(r["name"].lower())
+        r["online"] = bool(o)
+        r["car_now"] = o.get("car") if o else None
+        main = r["cars"][0] if r["cars"] else None
+        r["main_car"] = main["car"] if main else None
+        r["main_color"] = main.get("color") if main else None
+        r["main_paint"] = main.get("paint") if main else None
+        r["avg_session"] = round(r["secs"] / r["sessions"]) if r["sessions"] else 0
+        r["cars_n"] = len(r["cars"])
+        r.pop("cars", None)
+    rows.sort(key=lambda r: (-r["sessions"], -(r["last_seen"] or 0)))
+    return {"players": rows, "total": len(rows), "sessions": sum(r["sessions"] for r in rows),
+            "secs": sum(r["secs"] for r in rows), "km": round(sum(r["km"] for r in rows), 1)}
 
 
 def save_lap(driver, car, time_ms, track_key, splits=None):
@@ -748,6 +816,12 @@ def parse_race_control(ts, msg):
     return None
 
 
+def driver_key(drivers, sid, name):
+    if sid not in drivers or drivers[sid]["name"] == name:
+        return sid
+    return f"{sid}|{name}"
+
+
 def parse_log():
     lines = tail_lines(LOG_FILE)
     last_log_players = None
@@ -806,6 +880,7 @@ def parse_log():
             sid, model, carid = cm.groups()
             name = names.get(sid, UNKNOWN_DRIVER)
             car = pretty_car(model)
+            sid = driver_key(drivers, sid, name)
             is_rejoin = sid in drivers
             drivers[sid] = {"name": name, "car": car, "since": ts,
                             "status": STATUS_PIT, "cid": carid[:8], **live_profile(carid)}
@@ -820,9 +895,10 @@ def parse_log():
         if fm:
             carid, raw_name, sid = fm.groups()
             name = clean_name(raw_name)
+            sid = driver_key(drivers, sid, name)
             is_rejoin = sid in drivers
             live = cars_live().get(carid[:8]) or {}
-            car = pretty_car(live.get("model") or car_by_steam().get(sid))
+            car = pretty_car(live.get("model") or car_by_steam().get(sid.split("|")[0]))
             drivers[sid] = {"name": name, "car": car, "since": ts,
                             "status": STATUS_TRACK, "cid": carid[:8], **live_profile(carid)}
             carid_info[carid] = {"name": name, "car": car}
@@ -833,7 +909,9 @@ def parse_log():
 
         flm = FR_LEAVE_RE.search(msg)
         if flm:
-            gone = drivers.pop(flm.group(2), None)
+            gone = drivers.pop(f"{flm.group(2)}|{clean_name(flm.group(1))}", None)
+            if gone is None and drivers.get(flm.group(2), {}).get("name") == clean_name(flm.group(1)):
+                gone = drivers.pop(flm.group(2))
             if gone:
                 events.append({"time": ts, "kind": "leave", "msg": f"{gone['name']} left the server"})
             continue
@@ -1043,6 +1121,7 @@ def compute_status():
         "session_duration_min": duration_s // 60 or None,
         "freeroam": (freeroam_info(gc, current_track_key(), driver_list)
                      if season.get("game_type") == "GameModeType_FREEROAM" else None),
+        "update": update_info(),
         "weather": season.get("weather_type", "").replace(
             "GameModeSelectionWeatherType_", ""),
         "open_access": not bool(cfg.get("driver_password")),
@@ -1498,6 +1577,52 @@ def server_load(window_s=300):
     return {"late": len(dts), "window_s": window_s, "max_dt": round(worst, 3), "level": level}
 
 
+_upd = {"checked": 0.0, "running": False, "data": None}
+STEAM_INFO_URL = "https://api.steamcmd.net/v1/info/4564210"
+SERVER_DEPOT = "4564211"
+UPDATE_CHECK_S = 1800
+
+
+def _installed_manifest():
+    best, best_t = None, 0
+    try:
+        for name in os.listdir("/srv-config/.DepotDownloader"):
+            m = re.fullmatch(SERVER_DEPOT + r"_(\d+)\.manifest", name)
+            if m:
+                t = os.stat(os.path.join("/srv-config/.DepotDownloader", name)).st_mtime
+                if t > best_t:
+                    best, best_t = m.group(1), t
+    except OSError:
+        pass
+    return best
+
+
+def _update_worker():
+    try:
+        req = urllib.request.Request(STEAM_INFO_URL, headers={"User-Agent": "ace-dashboard"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            info = json.load(r)["data"]["4564210"]["depots"]
+        pub = info[SERVER_DEPOT]["manifests"]["public"]
+        pub = pub if isinstance(pub, str) else pub.get("gid")
+        build = (info.get("branches", {}).get("public") or {}).get("buildid")
+        inst = _installed_manifest()
+        _upd["data"] = {"available": bool(inst and pub and inst != str(pub)),
+                        "installed": inst, "public": str(pub), "build": build,
+                        "checked": int(time.time())}
+    except Exception as ex:
+        _upd["data"] = dict(_upd["data"] or {}, error=str(ex)[:80], checked=int(time.time()))
+    finally:
+        _upd["running"] = False
+
+
+def update_info():
+    now = time.time()
+    if now - _upd["checked"] > UPDATE_CHECK_S and not _upd["running"]:
+        _upd["checked"], _upd["running"] = now, True
+        threading.Thread(target=_update_worker, daemon=True).start()
+    return _upd["data"]
+
+
 def freeroam_info(gc, track_key, drivers):
     def short(v, prefix):
         return str(v).replace(prefix, "") if v else None
@@ -1709,7 +1834,7 @@ def api_driver(name):
                                     "splits": e.get("splits")})
     with _dstats_lock:
         career = _dstats["drivers"].get(name_l)
-        career = driver_public(career) if career else None
+        career = driver_public(career, True) if career else None
     if not mine and not records and not career:
         return None
     valid = [r for r in mine if r["valid"]]
@@ -1746,7 +1871,7 @@ _sse_count = [0]
 STATIC_RE = re.compile(r"^/([a-z0-9_-]+\.(?:js|css))$")
 STATIC_TYPES = {"js": "application/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}
 PAGES = [("/", "index.html"), ("/index.html", "index.html"), ("/records", "records.html"),
-         ("/laps", "laps.html")]
+         ("/laps", "laps.html"), ("/players", "players.html"), ("/system", "system.html")]
 
 
 def site_name():
@@ -1778,8 +1903,9 @@ def render_page(template):
     path = os.path.join(APP_DIR, template)
     mtime = os.path.getmtime(path)
     name = site_name()
+    fr = current_mode() == "FREEROAM"
     hit = _page_cache.get(template)
-    if hit and hit[0] == (mtime, name):
+    if hit and hit[0] == (mtime, name, fr):
         return hit[1]
     with open(path, encoding="utf-8") as f:
         text = f.read()
@@ -1788,8 +1914,10 @@ def render_page(template):
                 .replace("{{SITE_FOOTER}}", html.escape(SITE_FOOTER))
                 .replace("{{SITE_CONFIG}}", _site_config(name))
                 .replace("{{SITE_STYLE}}", _accent_style()))
+    if fr:
+        text = text.replace("<body>", '<body class="fr">', 1)
     body = text.encode("utf-8")
-    _page_cache[template] = ((mtime, name), body)
+    _page_cache[template] = ((mtime, name, fr), body)
     return body
 
 
@@ -1922,6 +2050,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(api_drivers(qs))
             except ValueError:
                 return self._json({"error": "invalid parameters"}, 400)
+        if path == "/api/players":
+            return self._json(api_players(qs))
         if path == "/api/driver":
             name = clean_name(qs.get("name", [""])[0])
             d = api_driver(name) if name else None
@@ -1942,6 +2072,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"cid": cid, "diag": d}, 200 if d else 404)
         if path == "/api/incidents":
             return self._json({"incidents": list(_incidents)[-100:]})
+        if path == "/api/sys":
+            return self._json(sysmon.snapshot(qs.get("h", ["1"])[0] != "0"))
         if path == "/api/health":
             return self._json({"ok": True, "lapwatch": LW["connected"],
                                "ws_clients": WS.count(), "history": len(_history),
@@ -1964,6 +2096,12 @@ class Handler(BaseHTTPRequestHandler):
                 with open(fp, "rb") as f:
                     return self._send(f.read(), STATIC_TYPES[fp.rsplit(".", 1)[1]])
             return self._send(b"Not found", "text/plain", 404)
+        if path == "/laps" and current_mode() == "FREEROAM":
+            self.send_response(302)
+            self.send_header("Location", "/players")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         template = dict(PAGES).get(path)
         if template is None and path.startswith("/car/"):
             template = "car.html"
@@ -1989,6 +2127,7 @@ class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
 
 
 if __name__ == "__main__":
+    sysmon.start()
     _load_history()
     threading.Thread(target=updater_loop, daemon=True).start()
     threading.Thread(target=lw_loop, daemon=True).start()

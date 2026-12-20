@@ -20,6 +20,7 @@ services:
       - ./server-data:/data
       - ./config/server_config.example.json:/config/server_config.example.json:ro
       - ./config/season_def.example.json:/config/season_def.example.json:ro
+      - ./scripts:/scripts:ro
     ports:
       - "${GAME_PORT:-9600}:${GAME_PORT:-9600}/tcp"
       - "${GAME_PORT:-9600}:${GAME_PORT:-9600}/udp"

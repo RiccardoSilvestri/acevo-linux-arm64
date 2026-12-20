@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{SITE_NAME}} — Players</title>
+<meta name="description" content="Every driver who joined the server, ranked by how often they come back">
+<meta name="theme-color" content="#090c12">
+<link rel="stylesheet" href="/style.css">
+{{SITE_STYLE}}
+<script type="application/json" id="site-config">{{SITE_CONFIG}}</script>
+</head>
+<body>
+<header id="hdr"></header>
+<main class="wrap">
+<h1>Players</h1>
+<div class="sub" id="psub">Everyone who joined the server, most frequent visitors first. Tap a driver for the full profile.</div>
+<div class="stats" id="pstats"></div>
+<div class="row-tools">
+  <input class="search" id="q" type="search" placeholder="Search a driver…" autocomplete="off">
+  <div class="seg" id="sortseg"></div>
+</div>
+<section class="card"><div class="tablewrap" id="plist"></div></section>
+</main>
+<script src="/app.js"></script>
+<script src="/players.js"></script>
+</body>
+</html>

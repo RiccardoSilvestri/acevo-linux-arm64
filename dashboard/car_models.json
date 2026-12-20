@@ -1,0 +1,552 @@
+[
+{
+"internal_name": "preset_695b_mech_1",
+"runtime_name": "ks_abarth_695_biposto",
+"display_name": "Abarth 695 Biposto - Standard"
+},
+{
+"internal_name": "preset_75t_mech_1",
+"runtime_name": "ks_alfa_romeo_75_turbo_evo",
+"display_name": "Alfa Romeo 75 Turbo Evoluzione - Standard"
+},
+{
+"internal_name": "preset_sprintgta_mech_1",
+"runtime_name": "ks_alfa_romeo_giulia_gta_sprint",
+"display_name": "Alfa Romeo Giulia Sprint GTA - Standard"
+},
+{
+"internal_name": "preset_gtam_mech_1",
+"runtime_name": "ks_alfa_romeo_giulia_gtam",
+"display_name": "Alfa Romeo Giulia GTAm - Standard"
+},
+{
+"internal_name": "preset_mln_mech_1",
+"runtime_name": "ks_alfa_romeo_junior",
+"display_name": "Alfa Romeo Junior - Elettrica 280 CV Veloce"
+},
+{
+"internal_name": "preset_a110s_mech_1",
+"runtime_name": "ks_alpine_a110_s",
+"display_name": "Alpine A110 S - Aero Package"
+},
+{
+"internal_name": "preset_a290b_mech_1",
+"runtime_name": "ks_alpine_a290_b",
+"display_name": "Alpine A290 Beta - Standard"
+},
+{
+"internal_name": "preset_r8gt2_mech_1",
+"runtime_name": "ks_audi_r8_lms_gt2",
+"display_name": "Audi R8 LMS GT2 - GT2"
+},
+{
+"internal_name": "preset_r8gt3_mech_1",
+"runtime_name": "ks_audi_r8_lms_gt3_evo_2",
+"display_name": "Audi R8 LMS GT3 Evo II - GT3"
+},
+{
+"internal_name": "preset_r8gt4_mech_1",
+"runtime_name": "ks_audi_r8_lms_gt4_evo",
+"display_name": "Audi R8 LMS GT4 Evo - GT4"
+},
+{
+"internal_name": "preset_r8v10_mech_1",
+"runtime_name": "ks_audi_r8_v10_performance",
+"display_name": "Audi R8 V10 performance quattro - Coupe quattro"
+},
+{
+"internal_name": "preset_rs3_mech_1",
+"runtime_name": "ks_audi_rs_3_sportback",
+"display_name": "Audi RS 3 Sportback - Sportback"
+},
+{
+"internal_name": "preset_rs6_mech_1",
+"runtime_name": "ks_audi_rs_6_avant",
+"display_name": "Audi RS 6 Avant - Standard"
+},
+{
+"internal_name": "preset_sq_mech_1",
+"runtime_name": "ks_audi_sport_quattro",
+"display_name": "Audi Sport quattro - Standard"
+},
+{
+"internal_name": "preset_m2_mech_1",
+"runtime_name": "ks_bmw_m2_coupe",
+"display_name": "BMW M2 Coupe - Standard"
+},
+{
+"internal_name": "preset_m2_mech_2",
+"runtime_name": "ks_bmw_m2_coupe",
+"display_name": "BMW M2 Coupe - Performance"
+},
+{
+"internal_name": "preset_m2csr_mech_1",
+"runtime_name": "ks_bmw_m2_cs_racing",
+"display_name": "BMW M2 CS Racing - 350"
+},
+{
+"internal_name": "preset_m2csr_mech_2",
+"runtime_name": "ks_bmw_m2_cs_racing",
+"display_name": "BMW M2 CS Racing - 450"
+},
+{
+"internal_name": "preset_m3evoiii_mech_1",
+"runtime_name": "ks_bmw_m3_e30_evo_iii",
+"display_name": "BMW M3 E30 Sport Evo (Evolution III) - Standard"
+},
+{
+"internal_name": "preset_e46csl_mech_1",
+"runtime_name": "ks_bmw_m3_e46_csl",
+"display_name": "BMW M3 E46 CSL - Standard"
+},
+{
+"internal_name": "preset_m4csl_mech_1",
+"runtime_name": "ks_bmw_m4_csl",
+"display_name": "BMW M4 CSL - Standard"
+},
+{
+"internal_name": "preset_m4gt3_mech_1",
+"runtime_name": "ks_bmw_m4_gt3",
+"display_name": "BMW M4 GT3 Evo - GT3"
+},
+{
+"internal_name": "preset_m8c_mech_1",
+"runtime_name": "ks_bmw_m8_competition",
+"display_name": "BMW M8 Competition - Standard"
+},
+{
+"internal_name": "ks_caterham_485_csr_mech_1",
+"runtime_name": "ks_caterham_485_csr",
+"display_name": "Caterham 485 CSR - Road"
+},
+{
+"internal_name": "ks_caterham_485_csr_mech_2",
+"runtime_name": "ks_caterham_485_csr",
+"display_name": "Caterham 485 CSR - Track"
+},
+{
+"internal_name": "ks_caterham_485_csr_mech_3",
+"runtime_name": "ks_caterham_485_csr",
+"display_name": "Caterham 485 CSR - Final Edition"
+},
+{
+"internal_name": "ks_caterham_acmd_mech_1",
+"runtime_name": "ks_caterham_academy",
+"display_name": "Caterham Academy - Academy"
+},
+{
+"internal_name": "preset_zl1_mech_1",
+"runtime_name": "ks_chevrolet_camaro_zl1",
+"display_name": "Chevrolet Camaro ZL1 - Standard"
+},
+{
+"internal_name": "preset_zl1_mech_2",
+"runtime_name": "ks_chevrolet_camaro_zl1",
+"display_name": "Chevrolet Camaro ZL1 - 1LE"
+},
+{
+"internal_name": "preset_dalexp_mech_1",
+"runtime_name": "ks_dallara_exp",
+"display_name": "Dallara EXP - Standard"
+},
+{
+"internal_name": "preset_dalsc_mech_1",
+"runtime_name": "ks_dallara_stradale_coupe",
+"display_name": "Dallara Stradale - Coupe"
+},
+{
+"internal_name": "preset_dalsc_mech_2",
+"runtime_name": "ks_dallara_stradale_coupe",
+"display_name": "Dallara Stradale - Spider"
+},
+{
+"internal_name": "preset_dalsc_mech_3",
+"runtime_name": "ks_dallara_stradale_coupe",
+"display_name": "Dallara Stradale - Track"
+},
+{
+"internal_name": "preset_240z_mech_1",
+"runtime_name": "ks_datsun_240z_fairlady",
+"display_name": "Datsun 240Z (S30) - Standard"
+},
+{
+"internal_name": "preset_240z_mech_2",
+"runtime_name": "ks_datsun_240z_fairlady",
+"display_name": "Datsun 240Z (S30) - Tuned"
+},
+{
+"internal_name": "preset_288gto_mech_1",
+"runtime_name": "ks_ferrari_288_gto",
+"display_name": "Ferrari 288 GTO - Standard"
+},
+{
+"internal_name": "preset_296gt3_mech_1",
+"runtime_name": "ks_ferrari_296_gt3",
+"display_name": "Ferrari 296 GT3 - GT3"
+},
+{
+"internal_name": "preset_296gtb_mech_1",
+"runtime_name": "ks_ferrari_296_gtb",
+"display_name": "Ferrari 296 GTB - Standard"
+},
+{
+"internal_name": "preset_296gtb_mech_2",
+"runtime_name": "ks_ferrari_296_gtb",
+"display_name": "Ferrari 296 GTB - Assetto Fiorano"
+},
+{
+"internal_name": "preset_f488ce_mech_1",
+"runtime_name": "ks_ferrari_488_challenge_evo",
+"display_name": "Ferrari 488 Challenge Evo - Ferrari Challenge"
+},
+{
+"internal_name": "preset_sp3_mech_1",
+"runtime_name": "ks_ferrari_daytona_sp3",
+"display_name": "Ferrari Daytona SP3 - Standard"
+},
+{
+"internal_name": "preset_f2004_mech_1",
+"runtime_name": "ks_ferrari_f2004",
+"display_name": "Ferrari F2004 - Standard"
+},
+{
+"internal_name": "preset_f40lm_mech_1",
+"runtime_name": "ks_ferrari_f40_lm",
+"display_name": "Ferrari F40 LM - Standard"
+},
+{
+"internal_name": "preset_puro_mech_1",
+"runtime_name": "ks_ferrari_purosangue",
+"display_name": "Ferrari Purosangue - Standard"
+},
+{
+"internal_name": "preset_puro_mech_2",
+"runtime_name": "ks_ferrari_purosangue",
+"display_name": "Ferrari Purosangue - Design"
+},
+{
+"internal_name": "preset_sf25_mech_1",
+"runtime_name": "ks_ferrari_sf_25",
+"display_name": "Ferrari SF-25 - F1 2025"
+},
+{
+"internal_name": "preset_escortrs_mech_1",
+"runtime_name": "ks_ford_escort_rs_cosworth",
+"display_name": "Ford Escort RS Cosworth - Standard"
+},
+{
+"internal_name": "preset_msggt3_mech_1",
+"runtime_name": "ks_ford_mustang_gt3",
+"display_name": "Ford Mustang GT3 - GT3"
+},
+{
+"internal_name": "preset_nsxr_mech_1",
+"runtime_name": "ks_honda_nsx_r",
+"display_name": "Honda NSX-R 92R - Standard"
+},
+{
+"internal_name": "preset_s2000ap1_mech_1",
+"runtime_name": "ks_honda_s2000_ap1",
+"display_name": "Honda S2000 AP1 - Standard"
+},
+{
+"internal_name": "preset_i30n_hb_mech_1",
+"runtime_name": "ks_hyundai_i30_n_hb",
+"display_name": "Hyundai i30 N Hatchback - Performance"
+},
+{
+"internal_name": "preset_i30n_hb_mech_2",
+"runtime_name": "ks_hyundai_i30_n_hb",
+"display_name": "Hyundai i30 N Hatchback - Performance N Limited"
+},
+{
+"internal_name": "preset_xbgt2_mech_1",
+"runtime_name": "ks_ktm_x_bow_gt2",
+"display_name": "KTM X-Bow GT2 - GT2"
+},
+{
+"internal_name": "preset_xbgt4_mech_1",
+"runtime_name": "ks_ktm_x_bow_gt4",
+"display_name": "KTM X-Bow GT4 - GT4"
+},
+{
+"internal_name": "preset_cntqv_mech_1",
+"runtime_name": "ks_lamborghini_countach",
+"display_name": "Lamborghini Countach LP5000 QV - LP5000 QV"
+},
+{
+"internal_name": "preset_stevo2_mech_1",
+"runtime_name": "ks_lamborghini_huracan_st_evo2",
+"display_name": "Lamborghini Huracán ST EVO2 - Super Trofeo"
+},
+{
+"internal_name": "preset_sto_mech_1",
+"runtime_name": "ks_lamborghini_huracan_sto",
+"display_name": "Lamborghini Huracán STO - Road"
+},
+{
+"internal_name": "preset_sto_mech_2",
+"runtime_name": "ks_lamborghini_huracan_sto",
+"display_name": "Lamborghini Huracán STO - Trackday"
+},
+{
+"internal_name": "preset_tem_mech_1",
+"runtime_name": "ks_lamborghini_temerario",
+"display_name": "Lamborghini Temerario - Standard"
+},
+{
+"internal_name": "preset_tem_mech_2",
+"runtime_name": "ks_lamborghini_temerario",
+"display_name": "Lamborghini Temerario - Alleggerita"
+},
+{
+"internal_name": "preset_hfevoii_mech_1",
+"runtime_name": "ks_lancia_delta_hf_integrale_evo_ii",
+"display_name": "Lancia Delta HF integrale Evoluzione II - Standard"
+},
+{
+"internal_name": "preset_hfevoii_mech_2",
+"runtime_name": "ks_lancia_delta_hf_integrale_evo_ii",
+"display_name": "Lancia Delta HF integrale Evoluzione II - Evo 3 \"Violet\""
+},
+{
+"internal_name": "preset_emira_mech_1",
+"runtime_name": "ks_lotus_emira",
+"display_name": "Lotus Emira - Touring"
+},
+{
+"internal_name": "preset_emira_mech_2",
+"runtime_name": "ks_lotus_emira",
+"display_name": "Lotus Emira - Sports"
+},
+{
+"internal_name": "preset_exigev6_mech_1",
+"runtime_name": "ks_lotus_exige_v6_cup",
+"display_name": "Lotus Exige V6 Cup - Standard"
+},
+{
+"internal_name": "preset_exigev6_mech_2",
+"runtime_name": "ks_lotus_exige_v6_cup",
+"display_name": "Lotus Exige V6 Cup - Lotus Motorsport"
+},
+{
+"internal_name": "preset_mcgt2_mech_1",
+"runtime_name": "ks_maserati_mc20_gt2",
+"display_name": "Maserati GT2 - GT2"
+},
+{
+"internal_name": "preset_mx5na_mech_1",
+"runtime_name": "ks_mazda_mx5_na",
+"display_name": "Mazda MX-5 NA - Standard"
+},
+{
+"internal_name": "preset_mx5na_mech_2",
+"runtime_name": "ks_mazda_mx5_na",
+"display_name": "Mazda MX-5 NA - RS Limited"
+},
+{
+"internal_name": "preset_mx5ndcup_mech_1",
+"runtime_name": "ks_mazda_mx5_nd_cup",
+"display_name": "Mazda MX-5 ND Cup - Global Cup ND1"
+},
+{
+"internal_name": "preset_mx5ndcup_mech_2",
+"runtime_name": "ks_mazda_mx5_nd_cup",
+"display_name": "Mazda MX-5 ND Cup - Global Cup ND2"
+},
+{
+"internal_name": "preset_rx7fd_mech_1",
+"runtime_name": "ks_mazda_rx7_fd",
+"display_name": "Mazda RX-7 FD Spirit R - Standard"
+},
+{
+"internal_name": "preset_190e_mech_1",
+"runtime_name": "ks_mercedes_190e_evo_ii",
+"display_name": "Mercedes-Benz 190E 2.5-16 Evo II - Standard"
+},
+{
+"internal_name": "preset_a45s_mech_1",
+"runtime_name": "ks_mercedes_amg_a45_s",
+"display_name": "Mercedes-AMG A45 S 4MATIC+ - Aero Pack"
+},
+{
+"internal_name": "preset_g63_mech_1",
+"runtime_name": "ks_mercedes_amg_g_63",
+"display_name": "Mercedes-AMG G 63 - Standard"
+},
+{
+"internal_name": "preset_amggt2_mech_1",
+"runtime_name": "ks_mercedes_amg_gt2",
+"display_name": "Mercedes-AMG GT2 - GT2"
+},
+{
+"internal_name": "preset_gt63_mech_1",
+"runtime_name": "ks_mercedes_amg_gt_63",
+"display_name": "Mercedes-AMG GT 63 - Standard"
+},
+{
+"internal_name": "preset_gt63_mech_2",
+"runtime_name": "ks_mercedes_amg_gt_63",
+"display_name": "Mercedes-AMG GT 63 - Aerodynamic"
+},
+{
+"internal_name": "preset_jcs_mech_1",
+"runtime_name": "ks_mini_jcs_1990",
+"display_name": "Mini John Cooper S - Standard"
+},
+{
+"internal_name": "preset_jcs_mech_2",
+"runtime_name": "ks_mini_jcs_1990",
+"display_name": "Mini John Cooper S - Tune"
+},
+{
+"internal_name": "preset_super3_mech_1",
+"runtime_name": "ks_morgan_super_3",
+"display_name": "Morgan Super 3 - Standard"
+},
+{
+"internal_name": "preset_super3_mech_2",
+"runtime_name": "ks_morgan_super_3",
+"display_name": "Morgan Super 3 - Special"
+},
+{
+"internal_name": "preset_t16_mech_1",
+"runtime_name": "ks_peugeot_205_t16",
+"display_name": "Peugeot 205 T16 - Standard"
+},
+{
+"internal_name": "preset_gt4csmr_mech_1",
+"runtime_name": "ks_porsche_718_cayman_gt4_cs_mr",
+"display_name": "Porsche 718 Cayman GT4 Clubsport - GT4"
+},
+{
+"internal_name": "preset_718gt4rs_mech_1",
+"runtime_name": "ks_porsche_718_cayman_gt4_rs",
+"display_name": "Porsche 718 Cayman GT4 RS - Standard"
+},
+{
+"internal_name": "preset_718gt4rs_mech_2",
+"runtime_name": "ks_porsche_718_cayman_gt4_rs",
+"display_name": "Porsche 718 Cayman GT4 RS - Weissach"
+},
+{
+"internal_name": "preset_935_mech_1",
+"runtime_name": "ks_porsche_935",
+"display_name": "Porsche 935 - GT2"
+},
+{
+"internal_name": "preset_964_mech_1",
+"runtime_name": "ks_porsche_964_turbo_3_6",
+"display_name": "Porsche 911 Turbo 3.6 (964) - Standard"
+},
+{
+"internal_name": "preset_964_mech_2",
+"runtime_name": "ks_porsche_964_turbo_3_6",
+"display_name": "Porsche 911 Turbo 3.6 (964) - X88"
+},
+{
+"internal_name": "preset_gt2rscs_mech_1",
+"runtime_name": "ks_porsche_991ii_gt2_rs_clubsport_evo",
+"display_name": "Porsche 911 GT2 RS Clubsport Evo (991II) - GT2"
+},
+{
+"internal_name": "preset_992c_mech_1",
+"runtime_name": "ks_porsche_992_gt3_cup",
+"display_name": "Porsche 911 GT3 Cup (992) - ABS TC"
+},
+{
+"internal_name": "preset_992c_mech_2",
+"runtime_name": "ks_porsche_992_gt3_cup",
+"display_name": "Porsche 911 GT3 Cup (992) - ABS"
+},
+{
+"internal_name": "preset_992c_mech_3",
+"runtime_name": "ks_porsche_992_gt3_cup",
+"display_name": "Porsche 911 GT3 Cup (992) - No ABS No TC"
+},
+{
+"internal_name": "preset_992ren_mech_1",
+"runtime_name": "ks_porsche_992_gt3_r_rennsport",
+"display_name": "Porsche 911 GT3 R Rennsport (992) - GT3"
+},
+{
+"internal_name": "preset_992ren_mech_2",
+"runtime_name": "ks_porsche_992_gt3_r_rennsport",
+"display_name": "Porsche 911 GT3 R Rennsport (992) - Unrestricted"
+},
+{
+"internal_name": "preset_gt3rs_mech_1",
+"runtime_name": "ks_porsche_992_gt3_rs",
+"display_name": "Porsche 911 GT3 RS (992) - Clubsport"
+},
+{
+"internal_name": "preset_gt3rs_mech_2",
+"runtime_name": "ks_porsche_992_gt3_rs",
+"display_name": "Porsche 911 GT3 RS (992) - Weissach"
+},
+{
+"internal_name": "preset_r5gt_mech_1",
+"runtime_name": "ks_renault_5_gt_turbo",
+"display_name": "Renault 5 GT Turbo - Standard"
+},
+{
+"internal_name": "preset_ae86_mech_1",
+"runtime_name": "ks_toyota_ae86_sprinter_trueno",
+"display_name": "Toyota Sprinter Trueno 1600GT-Apex (AE86) - Zenki"
+},
+{
+"internal_name": "preset_ae86_mech_2",
+"runtime_name": "ks_toyota_ae86_sprinter_trueno",
+"display_name": "Toyota Sprinter Trueno 1600GT-Apex (AE86) - Kouki"
+},
+{
+"internal_name": "preset_ae86_mech_3",
+"runtime_name": "ks_toyota_ae86_sprinter_trueno",
+"display_name": "Toyota Sprinter Trueno 1600GT-Apex (AE86) - Kouki Black Limited"
+},
+{
+"internal_name": "preset_ae86_mech_4",
+"runtime_name": "ks_toyota_ae86_sprinter_trueno",
+"display_name": "Toyota Sprinter Trueno 1600GT-Apex (AE86) - Anime Tribute"
+},
+{
+"internal_name": "preset_gr86_mech_1",
+"runtime_name": "ks_toyota_gr86",
+"display_name": "Toyota GR86 - Standard"
+},
+{
+"internal_name": "preset_gr86_mech_2",
+"runtime_name": "ks_toyota_gr86",
+"display_name": "Toyota GR86 - Trueno Edition"
+},
+{
+"internal_name": "preset_gr86_mech_3",
+"runtime_name": "ks_toyota_gr86",
+"display_name": "Toyota GR86 - Hakone Edition"
+},
+{
+"internal_name": "preset_supramkiv_mech_1",
+"runtime_name": "ks_toyota_supra_mkiv",
+"display_name": "Toyota Supra MKIV - Standard"
+},
+{
+"internal_name": "preset_supramkiv_mech_2",
+"runtime_name": "ks_toyota_supra_mkiv",
+"display_name": "Toyota Supra MKIV - Drift"
+},
+{
+"internal_name": "preset_gtimk1_mech_1",
+"runtime_name": "ks_volkswagen_golf_gti_mk1",
+"display_name": "Volkswagen Golf GTI Mk1 - Standard"
+},
+{
+"internal_name": "preset_mk8gti_mech_1",
+"runtime_name": "ks_volkswagen_golf_gti_mk8",
+"display_name": "Volkswagen Golf 8 GTI - Clubsport"
+},
+{
+"internal_name": "preset_mk8r_mech_1",
+"runtime_name": "ks_volkswagen_golf_r_mk8",
+"display_name": "Volkswagen Golf 8 R - Standard"
+}
+]

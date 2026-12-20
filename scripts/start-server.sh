@@ -62,6 +62,17 @@ export BOX64_LOG="${BOX64_LOG:-0}"
 
 to_wine_path() { printf 'Z:%s' "$1" | sed 's|/|\\|g'; }
 
+# Free Roam AI-traffic crash fix: run a patched COPY of the executable (see patch-traffic.py).
+# Falls back to the original executable when the build is unknown. Disable with ACE_TRAFFIC_FIX=false.
+if [ "${ACE_TRAFFIC_FIX:-true}" != "false" ]; then
+    if PATCHED_EXE=$(python3 /scripts/patch-traffic.py "$SERVER_EXE") && [ -f "$PATCHED_EXE" ]; then
+        SERVER_EXE="$PATCHED_EXE"
+        log "Running patched executable: $(basename "$SERVER_EXE")"
+    else
+        log "WARNING: traffic crash fix NOT applied, starting the original executable"
+    fi
+fi
+
 exec wine "$(basename "$SERVER_EXE")" \
   -configjson "$(to_wine_path "$CONFIG_JSON_PATH")" \
   -seasonjson "$(to_wine_path "$SEASON_JSON_PATH")" \

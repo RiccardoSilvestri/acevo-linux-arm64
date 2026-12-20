@@ -46,7 +46,8 @@ that from the network:
 1. A raw `AF_PACKET` socket with an in-kernel BPF filter receives only IPv4 TCP/UDP packets of the game port.
    The container runs on the host network with `NET_RAW` only, read-only, without new privileges.
 2. TCP streams are reassembled per client and direction (duplicates and reordering handled), then cut into
-   game frames and decoded with `schema.json`, a protobuf schema inferred from observing the network traffic. See [PROTOCOL.md](PROTOCOL.md).
+   game frames and decoded with `schema.json`, a protobuf schema reconstructed from the descriptors embedded in
+   the server executable. See [PROTOCOL.md](PROTOCOL.md).
 3. The 63-byte UDP packets each client sends many times per second give position, velocity, gear, rpm, pedals
    and steering.
 4. Events go out as newline-delimited JSON on a Unix socket: positions at 10 Hz, splits, laps, cuts, resets,
