@@ -562,6 +562,7 @@ class Hub:
         self.replay = False
         self.cars = {}
         self.ip_car = {}
+        self._conn_key = {}
         self.streams = {}
         self.seen_laps = set()
         self._seen_splits = set()
@@ -705,6 +706,7 @@ class Hub:
         now = self.now
         for ip, cid in list(self.ip_car.items()):
             if self.connected.get(cid) is False:
+                print(f"lapwatch: unbinding car {cid[:8]}: leaderboard connected=False, key_present={self._conn_key.get(cid)}", flush=True)
                 del self.ip_car[ip]
         self._unbound = {ip: t for ip, t in self._unbound.items() if now - t < UNBOUND_RECENT_S * 10}
         unbound = [ip for ip, t in self._unbound.items() if now - t < UNBOUND_RECENT_S and ip not in self.ip_car]
@@ -870,6 +872,10 @@ class Hub:
         if not (isinstance(a, int) and isinstance(b, int)):
             return
         cid = f"{a:016x}-{b:016x}"[:8]
+        if not hasattr(self, "_full_by_steam"):
+            self._full_by_steam = {}
+        self._full_by_steam[steam] = f"{a:016x}-{b:016x}"
+        self._steam_bind()
         state = pb_path(pb_parse(car), (5, 2))
         color, paint = livery(state) if isinstance(state, bytes) else (None, None)
         info = {"model": model, "steam": steam,
@@ -908,6 +914,16 @@ class Hub:
         except OSError as ex:
             print(f"lapwatch: cannot save {fname}: {ex}", flush=True)
 
+    def _steam_bind(self):
+        """Bind client IPs to cars via Steam id: IP -> steam (ClientConnectionRequest)
+        and steam -> full car id (CreateNetcarCommand). Needed in Free Roam, where the
+        client sends few messages that carry the car id."""
+        for ip, steam in list(getattr(self, "_ip_steam", {}).items()):
+            full = getattr(self, "_full_by_steam", {}).get(steam)
+            if full and self.ip_car.get(ip) != full:
+                with self.lock:
+                    self._bind(ip, full)
+
     def _conn_request(self, body):
         txt = body.decode("latin-1")
         sid = re.search(r"7656\d{13}", txt)
@@ -934,6 +950,12 @@ class Hub:
         if name == "ClientConnectionRequest":
             if c2s:
                 self._conn_request(body)
+                m_ = re.search(r"7656\d{13}", body.decode("latin-1"))
+                if m_ and client:
+                    if not hasattr(self, "_ip_steam"):
+                        self._ip_steam = {}
+                    self._ip_steam[client] = m_.group(0)
+                    self._steam_bind()
             return
         if not c2s and name in ("CreateNetcarCommand", "ChangePlayerCarResponseEvent"):
             self._netcar(body)
@@ -1358,6 +1380,7 @@ class Hub:
                 continue
             order.append(cid)
             self.connected[cid] = bool(line.get("is_connected"))
+            self._conn_key[cid] = "is_connected" in line
             st = line.get("car_state") or {}
             c = self._race_car(cid)
             c.update({"laps": line.get("laps", 0), "connected": bool(line.get("is_connected")),
